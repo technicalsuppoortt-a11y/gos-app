@@ -83,7 +83,7 @@ try {
   });
 
   await step('on a call: an unfinished offer cannot be shown, and the slide looks the same for the visitor', async () => {
-    await page.goto(`${site.origin}/dashboard/ai-sales-agent?as=sara`); await page.getByRole('button', { name: 'Start taking calls' }).click(); await page.getByRole('radio', { name: 'Available', checked: true }).waitFor();
+    await page.goto(`${site.origin}/dashboard/ai-sales-agent?as=sara`); await page.getByRole('radio', { name: 'Available', exact: true }).click(); await page.getByRole('radio', { name: 'Available', checked: true }).waitFor();
     const visitor = caller = await open(`/live/${(await saved()).slug}?lang=en`, { phone: true }); await visitor.getByRole('button', { name: 'Start a video call' }).click();
     await page.getByRole('button', { name: 'Answer with camera' }).click(); const room = page.getByRole('dialog', { name: /On a call with/ }); await room.getByRole('tab', { name: 'Folder' }).click();
     const offer = room.getByRole('button', { name: /A new website.*Not finished/ }); await offer.waitFor(); assert.ok(await offer.isDisabled());

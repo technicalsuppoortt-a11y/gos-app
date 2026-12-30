@@ -1,3 +1,4 @@
+import { payoutToken, reservePayout, settleWallet, transferStatus } from './paymob-affiliate-payout.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
@@ -1102,7 +1103,7 @@ function assertOfficialAffiliateAdminAccess(user, authToken) {
 
 export async function affiliateServiceRequest(
   request,
-  { actor, db, auth, appOrigin = 'https://app.upklick.net' },
+  { actor, db, auth, appOrigin = 'https://app.upklick.net', getPayoutToken = payoutToken, sendPayout = transferStatus },
 ) {
   const user = await actor(request);
   const input = request?.data ?? {};
@@ -1673,26 +1674,37 @@ export async function affiliateServiceRequest(
     };
   }
 
-  if (operation === 'recordManualPayout') {
-    const affiliateId = cleanText(input.affiliateId, 128);
-    const rawIds = Array.isArray(input.commissionIds) ? input.commissionIds : [];
+  const walletPayment = operation === 'payAffiliateWallet' || operation === 'checkAffiliatePayout';
+  if (operation === 'recordManualPayout' || walletPayment) {
+    const checking = operation === 'checkAffiliatePayout';
+    const attemptId = cleanText(input.attemptId, 60);
+    if (walletPayment && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(attemptId)) {
+      throw new HttpsError('invalid-argument', 'Invalid payout reference.');
+    }
+    const attemptRef = walletPayment ? db.doc('affiliateTransfers/' + attemptId) : null;
+    const walletRef = walletPayment ? db.doc('communicationWallets/' + user.uid) : null;
+    const prior = checking ? (await attemptRef.get()).data() : null;
+    if (checking && prior?.ownerAdminId !== user.uid) throw new HttpsError('not-found', 'Transfer not found.');
+    const source = prior || input;
+    const affiliateId = cleanText(source.affiliateId, 128);
+    const rawIds = Array.isArray(source.commissionIds) ? source.commissionIds : [];
     const commissionIds = [...new Set(rawIds.map(id => cleanText(id, 160)).filter(Boolean))];
-    const payoutMethod = normalizePayoutMethodId(input.payoutMethod);
-    const payoutDestination = cleanText(input.payoutDestination, 500);
-    const referenceNumber = cleanText(input.referenceNumber, 200);
-    const note = cleanText(input.note, 600);
-    const receiptUrl = cleanText(input.receiptUrl, 200000);
-    const receiptName = cleanText(input.receiptName, 200);
+    const payoutMethod = normalizePayoutMethodId(source.payoutMethod);
+    const payoutDestination = walletPayment ? '' : cleanText(input.payoutDestination, 500);
+    const manualReference = walletPayment ? '' : cleanText(input.referenceNumber, 200);
+    const note = cleanText(source.note, 600);
+    const receiptUrl = walletPayment ? '' : cleanText(input.receiptUrl, 200000);
+    const receiptName = walletPayment ? '' : cleanText(input.receiptName, 200);
     const idempotencyKey = cleanText(input.idempotencyKey, 120);
 
-    if (!affiliateId || commissionIds.length === 0) {
+    if (!affiliateId || commissionIds.length === 0 || [affiliateId, ...commissionIds].some(id => id.includes('/'))) {
       throw new HttpsError('invalid-argument', 'Select an affiliate and at least one eligible commission.');
     }
     if (!payoutMethod) {
       throw new HttpsError('invalid-argument', 'Select a valid payout method.');
     }
 
-    const payoutId = idempotencyKey
+    const payoutId = walletPayment ? 'wallet_' + attemptId : idempotencyKey
       ? `pay_${createHash('sha256').update(`${affiliateId}:${idempotencyKey}`).digest('hex').slice(0, 24)}`
       : `pay_${randomUUID().replace(/-/g, '').slice(0, 20)}`;
     const payoutRef = db.doc(`affiliatePayouts/${payoutId}`);
@@ -1700,7 +1712,18 @@ export async function affiliateServiceRequest(
     const prog = normalizeProgramSettings(progSnap.exists ? progSnap.data() : null);
     const nowMs = Date.now();
 
-    const result = await db.runTransaction(async tx => {
+    const transact = outcome => db.runTransaction(async tx => {
+      const attempt = walletPayment ? (await tx.get(attemptRef)).data() : null;
+      if (attempt && (attempt.ownerAdminId !== user.uid || attempt.affiliateId !== affiliateId)) {
+        throw new HttpsError('permission-denied', 'Transfer owner mismatch.');
+      }
+      if (attempt && (attempt.payoutMethod !== payoutMethod || attempt.amountUsd !== source.amountUsd ||
+          JSON.stringify(attempt.commissionIds) !== JSON.stringify(commissionIds))) {
+        throw new HttpsError('failed-precondition', 'Payout reference already in use.');
+      }
+      if (attempt && (!outcome || attempt.status !== 'pending')) return { status: attempt.status, attempt };
+      if (!attempt && (checking || outcome)) throw new HttpsError('not-found', 'Transfer not found.');
+      const referenceNumber = outcome?.transactionId || manualReference;
       const existingPayout = await tx.get(payoutRef);
       if (existingPayout.exists) {
         return { duplicate: true, payout: existingPayout.data() };
@@ -1729,11 +1752,18 @@ export async function affiliateServiceRequest(
         if (comm.affiliateId !== affiliateId) {
           throw new HttpsError('permission-denied', 'All commissions in a payout must belong to the same affiliate.');
         }
+        if ((comm.pendingTransferId || '') !== (outcome ? attemptId : '')) {
+          throw new HttpsError('failed-precondition', 'Check the existing Paymob transfer first.');
+        }
+        if (walletPayment && !belongsToOfficialAffiliateAdmin(comm, user.uid)) throw new HttpsError('permission-denied', 'Commission owner mismatch.');
+        if (walletPayment && !(Number.isFinite(comm.commissionAmount) && comm.commissionAmount > 0)) {
+          throw new HttpsError('failed-precondition', 'Invalid commission amount.');
+        }
         const st = String(comm.status || 'pending').toLowerCase();
         if (st === 'paid' || st === 'reversed') {
           throw new HttpsError('failed-precondition', `Commission ${snap.id} is already ${st}.`);
         }
-        if (st !== 'approved' && !isCommissionMatured(comm, nowMs, prog.qualificationDays)) {
+        if (!outcome && st !== 'approved' && !isCommissionMatured(comm, nowMs, prog.qualificationDays)) {
           throw new HttpsError(
             'failed-precondition',
             'Cannot pay out a commission before its maturity countdown completes.',
@@ -1741,6 +1771,24 @@ export async function affiliateServiceRequest(
         }
         totalAmount = round2(totalAmount + round2(comm.commissionAmount || 0));
         validRefs.push(snap.ref);
+      }
+
+      if (walletPayment) {
+        const wallet = await tx.get(walletRef);
+        if (!outcome) {
+          const reserved = reservePayout(tx, wallet, aff, input, {
+            id: attemptId, affiliateId, commissionIds, amountUsd: totalAmount, ownerAdminId: user.uid,
+            payoutMethod, note, createdAt: now,
+          });
+          tx.create(attemptRef, reserved);
+          for (const ref of validRefs) tx.update(ref, { pendingTransferId: attemptId });
+          return { dispatch: true, attempt: reserved };
+        }
+        if (totalAmount !== attempt.amountUsd) throw new HttpsError('failed-precondition', 'Commission amount changed.');
+        settleWallet(db, tx, wallet, attempt, outcome, now);
+        tx.update(attemptRef, { ...outcome, updatedAt: now });
+        for (const ref of validRefs) tx.update(ref, { pendingTransferId: FieldValue.delete() });
+        if (outcome.status === 'failed') return { status: 'failed' };
       }
 
       const payoutRecord = {
@@ -1755,7 +1803,8 @@ export async function affiliateServiceRequest(
         amountUsd: totalAmount,
         currency: 'USD',
         payoutMethod,
-        payoutDestination: payoutDestination || aff.payoutMethodsConfig?.[payoutMethod]?.details || aff.payoutDetails || '',
+        ...(attempt ? { paymentSource: 'wallet', amountEgp: attempt.amountEgp, provider: 'paymob', attemptId } : {}),
+        payoutDestination: attempt?.msisdn || payoutDestination || aff.payoutMethodsConfig?.[payoutMethod]?.details || aff.payoutDetails || '',
         referenceNumber,
         ...(note ? { note } : {}),
         ...(receiptUrl ? { receiptUrl } : {}),
@@ -1794,7 +1843,7 @@ export async function affiliateServiceRequest(
         actorId: user.uid,
         userId: affiliateId,
         role: 'AFFILIATE',
-        type: 'affiliate.manual_payout_completed',
+        type: walletPayment ? 'affiliate.wallet_payout_completed' : 'affiliate.manual_payout_completed',
         payoutId,
         payoutMethod,
         amountUsd: totalAmount,
@@ -1803,10 +1852,23 @@ export async function affiliateServiceRequest(
         createdAt: FieldValue.serverTimestamp(),
       });
 
-      return { duplicate: false, payout: payoutRecord };
+      return walletPayment ? { status: 'success' } : { duplicate: false, payout: payoutRecord };
     });
 
-    return result;
+    if (!walletPayment) return transact();
+    const response = status => {
+      if (!['success', 'pending', 'failed'].includes(status)) throw new HttpsError('internal', 'Unexpected transfer state.');
+      return { status, amountUsd: prior?.amountUsd ?? input.amountUsd, payoutMethod };
+    };
+    if (prior && prior.status !== 'pending') return response(prior.status);
+    const token = await getPayoutToken();
+    const result = await transact();
+    if (!result.dispatch && result.status !== 'pending') return response(result.status);
+    // Provider calls must never be repeated by Firestore transaction retries.
+    const outcome = await sendPayout(result.attempt, token, !result.dispatch);
+    if (outcome.status === 'pending') return response('pending');
+    const settled = await transact(outcome);
+    return response(settled.status);
   }
 
   if (operation === 'decideCommission') {
@@ -1828,6 +1890,7 @@ export async function affiliateServiceRequest(
       const commSnap = await tx.get(commRef);
       if (!commSnap.exists) throw new HttpsError('not-found', 'Commission entry not found.');
       const comm = commSnap.data() || {};
+      if (comm.pendingTransferId) throw new HttpsError('failed-precondition', 'Check the pending Paymob transfer first.');
       const prevStatus = String(comm.status || 'pending').toLowerCase();
       if (prevStatus === decision) return;
       if (prevStatus === 'reversed') {

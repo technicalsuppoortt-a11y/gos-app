@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Bot, CheckCircle2, FileText, Landmark, Megaphone, MessageCircle, PanelsTopLeft, PlugZap, RefreshCw, Save, ShieldCheck, Sparkles, Workflow } from 'lucide-react';
 import { gosRequest } from '../../backend/gosApi';
-import { translateText as t, useUILanguage } from '../../i18n/display';
+import { translateText as t, localizePair, useUILanguage } from '../../i18n/display';
 import './admin-workspace.css';
 import './ai-agents.css';
 
@@ -30,6 +30,8 @@ type Agent = {
   ready: boolean;
   model: string | null;
   default_model: string;
+  effective_model?: string;
+  deprecated_model?: boolean;
   instructions: string;
   has_key: boolean;
   key_unreadable: boolean;
@@ -94,7 +96,23 @@ function AgentCard({ agent, serverKey, onSaved }: { agent: Agent; serverKey: boo
       <label className="saw-meta-field">
         <span className="saw-meta-field-label">{t('AI model')}</span>
         <input dir="ltr" autoComplete="off" maxLength={80} placeholder={agent.default_model} value={model} onChange={event => setModel(event.target.value)} />
-        <span className="saw-meta-field-hint">{t('Leave it empty to use the default model.')}</span>
+        <span className="saw-meta-field-hint">
+          {localizePair([
+            'Leave empty to use default. Recommended GPT-6 tiers: gpt-6-luna (fast), gpt-6.1-terra (balanced), gpt-6.2-sol (deep).',
+            'اتركه فارغاً لاستخدام النموذج الافتراضي. فئات GPT-6 الموصى بها: gpt-6-luna (سريع)، gpt-6.1-terra (متوازن)، gpt-6.2-sol (عميق).',
+          ])}
+        </span>
+        {agent.deprecated_model && agent.effective_model && (
+          <div className="saw-warning" role="status">
+            <AlertTriangle size={15} />
+            <span>
+              {localizePair([
+                `This legacy model is retired by OpenAI on Jan 14, 2027. Requests are automatically routed to ${agent.effective_model}.`,
+                `سيتم إيقاف هذا النموذج القديم من OpenAI في 14 يناير 2027. يتم توجيه الطلبات تلقائياً إلى ${agent.effective_model}.`,
+              ])}
+            </span>
+          </div>
+        )}
       </label>
       <div className="saw-meta-field">
         <label className="saw-meta-field-label" htmlFor={`aia-key-${agent.id}`}>{t('Its own OpenAI key')}</label>

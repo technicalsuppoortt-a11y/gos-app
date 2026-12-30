@@ -1,7 +1,7 @@
 /** What an account can set for its AI Sales Agent, and the checks on every value before it is saved. */
-import { agentDefaults, agentFrom, cleanAgent } from './sales-desk-agent.js';
+import { agentDefaults, agentFrom, cleanAgent, shownFace } from './sales-desk-agent.js';
 import { cleanAnswers } from './sales-desk-answers.js';
-import { refuse, text } from './sales-desk-text.js';
+import { refuse, text, webAddress } from './sales-desk-text.js';
 
 export { refuse, text };
 
@@ -10,6 +10,12 @@ export const LANGUAGES = ['ar', 'en', 'nl', 'de'];
 export const FALLBACK_KINDS = ['booking', 'video', 'details'];
 /** What a recording holds besides the sound: nothing, what is shown and our own side, or the customer's camera too. */
 export const PICTURES = ['none', 'team', 'all'];
+/** What is kept of a call with the AI assistant: nothing, the sound, or also a film of what was on the screen. The visitor's camera is never in it. */
+const AI_RECORDS = ['none', 'sound', 'film'];
+/** From nothing to the most that an account records, over calls with people and calls with the assistant. */
+export const recordingLevel = ({ on, picture, ai }) => Math.max(on ? 1 + PICTURES.indexOf(picture) : 0, AI_RECORDS.indexOf(ai));
+/** The most that a call which starts with the assistant can hold, because a person may take it over. */
+export const agentPicture = ({ on, picture, ai }) => PICTURES[Math.max(on ? PICTURES.indexOf(picture) : 0, ai === 'film' ? 1 : 0)];
 /** The film on the visitor's page. */
 export const FILMS = ['none', 'drawing', 'ready', 'own'];
 export const ITEM_KINDS = ['slide', 'image', 'pdf', 'video', 'file', 'offer', 'agreement'];
@@ -25,7 +31,7 @@ export const deskDefaults = Object.freeze({
   hours: { enabled: false, days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'], startTime: '10:00', endTime: '18:00' },
   afterForm: false, meetings: { on: false, pages: [], remind: true },
   /** Both are off until a manager confirms that the team and the law allow them. */
-  recording: { on: false, ask: true, days: 90, text: false, picture: 'none' }, listening: { on: false },
+  recording: { on: false, ask: true, days: 90, text: false, picture: 'none', ai: 'none' }, listening: { on: false },
   /** The pages people are on now, and the quiet button there. `pages`: parts of the address where it may show; none means every page. */
   translate: { on: false }, visitors: { on: false }, nudge: { on: false, pages: [] },
   /**
@@ -40,14 +46,6 @@ export const deskDefaults = Object.freeze({
 
 const invalid = (reason, message) => refuse('invalid-argument', reason, message);
 
-export function webAddress(value, reason) {
-  const clean = text(value, 2000, reason);
-  if (!clean) return '';
-  let url;
-  try { url = new URL(clean); } catch { throw invalid(reason, 'Enter a full address that starts with https.'); }
-  if (url.protocol !== 'https:' || url.username || url.password) throw invalid(reason, 'Enter a full address that starts with https.');
-  return url.href;
-}
 const flag = (value, reason) => { if (typeof value !== 'boolean') throw invalid(reason, `Choose on or off for ${reason}.`); return value; };
 const pick = (value, options, reason) => { if (!options.includes(value)) throw invalid(reason, `Choose a valid ${reason}.`); return value; };
 const whole = (value, low, high, reason) => {
@@ -136,7 +134,7 @@ export function cleanSettings(input) {
       return { on, pages, remind: flag(value.remind, 'meetings') };
     },
     // `ask`: the visitor says yes or no. Without it they read it next to the button, and starting the call is their yes.
-    recording: value => ({ on: flag(value?.on, 'recording'), ask: value?.ask === undefined ? true : flag(value.ask, 'recording'), days: whole(value?.days, 1, 730, 'recordingDays'), text: flag(value?.text, 'recording'), picture: value?.picture === undefined ? 'none' : pick(value.picture, PICTURES, 'recording') }),
+    recording: value => ({ on: flag(value?.on, 'recording'), ask: value?.ask === undefined ? true : flag(value.ask, 'recording'), days: whole(value?.days, 0, 730, 'recordingDays'), text: flag(value?.text, 'recording'), picture: value?.picture === undefined ? 'none' : pick(value.picture, PICTURES, 'recording'), ai: value?.ai === undefined ? (value?.on ? 'sound' : 'none') : pick(value.ai, AI_RECORDS, 'recording') }),
     listening: value => ({ on: flag(value?.on, 'listening') }),
     translate: value => ({ on: flag(value?.on, 'translate') }),
     visitors: value => ({ on: flag(value?.on, 'visitors') }),
@@ -185,7 +183,7 @@ export function cleanSettings(input) {
 /** The desk as the router and the pages need it, with every missing value filled in. */
 export function deskFrom(data = {}) {
   const desk = { ...deskDefaults, ...data };
-  return { ...desk, agent: agentFrom(data.agent), meetings: { ...deskDefaults.meetings, ...data.meetings }, recording: { ...deskDefaults.recording, ...data.recording }, listening: { ...deskDefaults.listening, ...data.listening }, translate: { ...deskDefaults.translate, ...data.translate }, visitors: { ...deskDefaults.visitors, ...data.visitors }, nudge: { ...deskDefaults.nudge, ...data.nudge }, page: { ...deskDefaults.page, ...data.page, film: { ...deskDefaults.page.film, ...data.page?.film } }, hours: { ...deskDefaults.hours, ...data.hours, timezone: desk.timezone } };
+  return { ...desk, agent: agentFrom(data.agent), meetings: { ...deskDefaults.meetings, ...data.meetings }, recording: { ...deskDefaults.recording, ...(data.recording?.on ? { ai: 'sound' } : {}), ...data.recording }, listening: { ...deskDefaults.listening, ...data.listening }, translate: { ...deskDefaults.translate, ...data.translate }, visitors: { ...deskDefaults.visitors, ...data.visitors }, nudge: { ...deskDefaults.nudge, ...data.nudge }, page: { ...deskDefaults.page, ...data.page, film: { ...deskDefaults.page.film, ...data.page?.film } }, hours: { ...deskDefaults.hours, ...data.hours, timezone: desk.timezone } };
 }
 /** `quiet`: this visitor is in the half that gets the page without movement. */
 export const publicDesk = (id, desk, { agent = false, voice = '', translate = '', quiet = false, video = false } = {}) => ({
@@ -196,5 +194,5 @@ export const publicDesk = (id, desk, { agent = false, voice = '', translate = ''
   ...(desk.recording.on ? { recording: { days: desk.recording.days, text: desk.recording.text, ...(video && desk.recording.picture !== 'none' ? { picture: desk.recording.picture } : {}), ...(desk.recording.ask ? {} : { told: true }) } } : {}), ...(desk.listening.on ? { listening: true } : {}), ...(translate ? { translate } : {}),
   fallbacks: desk.fallbacks.filter(row => row.on).map(({ on, ...row }) => row),
   // Only when the AI assistant can really take a call now. The page also says whose voice it is, because that company hears the visitor.
-  ...(agent ? { agent: { name: desk.agent.name, first: desk.agent.first, voice } } : {}),
+  ...(agent ? { agent: { name: desk.agent.name, first: desk.agent.first, voice, ...shownFace(desk.agent.face), ...(recordingLevel(desk.recording) ? { recording: { days: desk.recording.days, text: desk.recording.on && desk.recording.text, ...(video && agentPicture(desk.recording) !== 'none' ? { picture: agentPicture(desk.recording) } : {}), ...(desk.recording.ask ? {} : { told: true }) } } : {}) } } : {}),
 });

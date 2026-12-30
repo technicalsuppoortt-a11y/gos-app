@@ -17,10 +17,10 @@ async function openai(path, key, body, { headers = {}, wait = 10_000 } = {}) {
   const response = await fetch(`${base()}/v1/${path}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, ...headers }, signal: AbortSignal.timeout(wait), body });
   const answer = await response.text();
   if (response.ok) return { response, answer };
-  let message = answer;
-  try { message = JSON.parse(answer).error.message; } catch { /* It was not the usual kind of answer. */ }
+  let message = answer, code = '';
+  try { ({ message, code } = JSON.parse(answer).error); } catch { /* It was not the usual kind of answer. */ }
   // The message can name the project behind the key, so it goes to the log and not to the page.
-  throw Object.assign(new Error(`OpenAI answered ${response.status}: ${String(message).slice(0, 300)}`), { refused: [401, 403, 404].includes(response.status) });
+  throw Object.assign(new Error(`OpenAI answered ${response.status}: ${String(message).slice(0, 300)}`), { refused: [401, 403, 404].includes(response.status), blocked: code === 'moderation_blocked' });
 }
 
 export const looksRight = key => /^sk-[\w-]{20,300}$/.test(key);

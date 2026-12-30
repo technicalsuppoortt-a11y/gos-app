@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useInView } from 'framer-motion';
 import {
   ArrowRight,
   ArrowUp,
@@ -47,7 +48,58 @@ const engineStepIcons: LucideIcon[] = [Search, MessageSquare, UserRound, Calenda
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-export function OfficialHeroSection({
+const HeroBusinessStrip = memo(function HeroBusinessStrip({
+  title,
+  businesses,
+  active,
+}: {
+  title: string;
+  businesses: string[];
+  active: boolean;
+}) {
+  const [activeBiz, setActiveBiz] = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => {
+    if (!active || paused || prefersReducedMotion()) return;
+    const id = window.setInterval(() => {
+      setActiveBiz(prev => (prev + 1) % businesses.length);
+    }, 2600);
+    return () => window.clearInterval(id);
+  }, [active, paused, businesses.length]);
+
+  return (
+    <div className="lp-container lp-business" onMouseLeave={() => setPaused(false)}>
+      <p className="lp-business__title">{title}</p>
+      <ul className="lp-business__list">
+        {businesses.map((name, idx) => {
+          const Icon = businessIcons[idx] ?? Store;
+          return (
+            <li
+              key={name}
+              className={idx === activeBiz ? 'is-active' : undefined}
+              onMouseEnter={() => {
+                setPaused(true);
+                setActiveBiz(idx);
+              }}
+              onClick={() => {
+                setPaused(true);
+                setActiveBiz(idx);
+              }}
+            >
+              <span>
+                <Icon size={18} strokeWidth={1.9} />
+              </span>
+              <small>{name}</small>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+});
+
+export const OfficialHeroSection = memo(function OfficialHeroSection({
   copy,
   whiteLabel,
   language,
@@ -58,19 +110,17 @@ export function OfficialHeroSection({
   language: Language;
   onStartNow: () => void;
 }) {
-  const [activeBiz, setActiveBiz] = useState(0);
-  const [paused, setPaused] = useState(false);
-
-  useEffect(() => {
-    if (paused || prefersReducedMotion()) return;
-    const id = window.setInterval(() => {
-      setActiveBiz(prev => (prev + 1) % copy.hero.businesses.length);
-    }, 2600);
-    return () => window.clearInterval(id);
-  }, [paused, copy.hero.businesses.length]);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const inView = useInView(sectionRef);
 
   return (
-    <section className="lp-hero lp-hero--merged" id="top" aria-labelledby="olp-hero-title">
+    <section
+      ref={sectionRef}
+      data-inview={inView}
+      className="lp-hero lp-hero--merged"
+      id="top"
+      aria-labelledby="olp-hero-title"
+    >
       <div className="lp-container lp-hero-merged-head">
         <div className="lp-hero__copy lp-hero__copy--merged">
           <div className="lp-hero__badges">
@@ -117,49 +167,25 @@ export function OfficialHeroSection({
       {/* Reused read-only Orbit / Nova / Peak dual-dashboard live transformation showcase */}
       <HeroBrandTransformShowcase copy={copy} wlCopy={whiteLabel.heroTransform} language={language} brand={null} />
 
-      <div className="lp-container lp-business" onMouseLeave={() => setPaused(false)}>
-        <p className="lp-business__title">{copy.hero.builtFor}</p>
-        <ul className="lp-business__list">
-          {copy.hero.businesses.map((name, idx) => {
-            const Icon = businessIcons[idx] ?? Store;
-            return (
-              <li
-                key={name}
-                className={idx === activeBiz ? 'is-active' : undefined}
-                onMouseEnter={() => {
-                  setPaused(true);
-                  setActiveBiz(idx);
-                }}
-                onClick={() => {
-                  setPaused(true);
-                  setActiveBiz(idx);
-                }}
-              >
-                <span>
-                  <Icon size={18} strokeWidth={1.9} />
-                </span>
-                <small>{name}</small>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+      <HeroBusinessStrip title={copy.hero.builtFor} businesses={copy.hero.businesses} active={inView} />
     </section>
   );
-}
+});
 
 const POD_PATH = 'M78 30 Q100 -4 122 30 L188 128 Q208 166 164 166 L36 166 Q-8 166 12 128 Z';
 
-export function OfficialSolutionSection({ copy }: { copy: LandingCopy }) {
+export const OfficialSolutionSection = memo(function OfficialSolutionSection({ copy }: { copy: LandingCopy }) {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const inView = useInView(sectionRef);
   const steps = copy.solution.steps;
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
 
   useEffect(() => {
-    if (paused || prefersReducedMotion()) return;
+    if (!inView || paused || prefersReducedMotion()) return;
     const timer = window.setInterval(() => setActive(i => (i + 1) % steps.length), 2400);
     return () => window.clearInterval(timer);
-  }, [paused, steps.length]);
+  }, [inView, paused, steps.length]);
 
   const nodes = copy.solution.nodes;
   const pods = [
@@ -169,7 +195,13 @@ export function OfficialSolutionSection({ copy }: { copy: LandingCopy }) {
   ] as const;
 
   return (
-    <section className="lp-section lp-solution" id="solution" aria-labelledby="olp-solution-title">
+    <section
+      ref={sectionRef}
+      data-inview={inView}
+      className="lp-section lp-solution"
+      id="solution"
+      aria-labelledby="olp-solution-title"
+    >
       <div className="lp-container lp-split">
         <div className="lp-reveal">
           <span className="lp-badge lp-badge--default">{copy.solution.badge}</span>
@@ -265,7 +297,7 @@ export function OfficialSolutionSection({ copy }: { copy: LandingCopy }) {
       </div>
     </section>
   );
-}
+});
 
 export function OfficialVideoModal({ copy, onClose }: { copy: LandingCopy; onClose: () => void }) {
   const steps = copy.solution.steps;
@@ -360,7 +392,7 @@ export function OfficialVideoModal({ copy, onClose }: { copy: LandingCopy; onClo
   );
 }
 
-export function OfficialFooter({
+export const OfficialFooter = memo(function OfficialFooter({
   footerCopy,
   navLinks,
   language,
@@ -386,7 +418,7 @@ export function OfficialFooter({
       <div className="lp-container lp-site-footer__grid">
         <div className="lp-site-footer__brand">
           <a href="#top" className="lp-site-footer__logo" onClick={e => go(e, 'top')}>
-            <img src="/upclick-logo-light.svg" alt="UpKlick" width={136} height={38} />
+            <img src="/upclick-logo-light.svg" alt="UpKlick" width={136} height={38} loading="lazy" decoding="async" />
           </a>
           <p>{footerCopy.tagline}</p>
           <button type="button" className="lp-btn lp-btn--primary lp-btn--sm" onClick={onStartNow}>
@@ -446,34 +478,61 @@ export function OfficialFooter({
       </div>
     </footer>
   );
-}
+});
 
-export function OfficialScrollTop({ label }: { label: string }) {
+export const OfficialScrollTop = memo(function OfficialScrollTop({ label }: { label: string }) {
   const [visible, setVisible] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const barRef = useRef<SVGCircleElement | null>(null);
+  const maxScrollRef = useRef(0);
+  const visibleRef = useRef(false);
+  const circumference = 2 * Math.PI * 21;
 
   useEffect(() => {
     let frame = 0;
+    const measureMax = () => {
+      maxScrollRef.current = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    };
     const update = () => {
       frame = 0;
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      setVisible(window.scrollY > 320);
-      setProgress(max > 0 ? Math.min(1, window.scrollY / max) : 0);
+      const y = window.scrollY;
+      const nextVisible = y > 320;
+      if (nextVisible !== visibleRef.current) {
+        visibleRef.current = nextVisible;
+        setVisible(nextVisible);
+      }
+      if (barRef.current) {
+        const max = maxScrollRef.current;
+        const progress = max > 0 ? Math.min(1, y / max) : 0;
+        barRef.current.style.strokeDashoffset = String(circumference * (1 - progress));
+      }
     };
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(update);
     };
+    const onResize = () => {
+      measureMax();
+      onScroll();
+    };
+    measureMax();
     update();
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
+    window.addEventListener('resize', onResize, { passive: true });
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            measureMax();
+            onScroll();
+          })
+        : null;
+    ro?.observe(document.documentElement);
     return () => {
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('resize', onResize);
+      ro?.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [circumference]);
 
-  const circumference = 2 * Math.PI * 21;
   return (
     <button
       type="button"
@@ -487,15 +546,16 @@ export function OfficialScrollTop({ label }: { label: string }) {
       <svg className="lp-scroll-top__ring" viewBox="0 0 46 46" aria-hidden="true">
         <circle cx="23" cy="23" r="21" className="lp-scroll-top__track" />
         <circle
+          ref={barRef}
           cx="23"
           cy="23"
           r="21"
           className="lp-scroll-top__bar"
           strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - progress)}
+          strokeDashoffset={circumference}
         />
       </svg>
       <ArrowUp size={18} strokeWidth={2.4} aria-hidden="true" />
     </button>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { useCloudState, useEntities } from '../backend/workspace';
+import { useEntities } from '../backend/workspace';
 import { backendError } from '../backend/firebase';
 import { gosApi, inboxMediaUrl } from '../backend/gosApi';
 import { MessagingWindowStatus } from './inbox/MessagingWindowStatus';
@@ -7,8 +7,7 @@ import { useGosAI } from '../backend/useGosAI';
 import { useGosInbox } from '../backend/useGosInbox';
 import { useKeepAliveTabActive } from '../components/layout/keepAliveActivity';
 import { api as channelsApi } from './flow-builder/api';
-import { ConversationFields } from './flow-builder/ConversationFields';
-import { localDemoEnabled, useDemoState } from '../backend/localDemo';
+import { useDemoState } from '../backend/localDemo';
 import { useSupportRouting } from '../backend/supportRouting';
 import { isSupportMemberRole } from '../pages/settings/localState';
 import { matchesLocalizedSearch } from '../utils/arabicSearch';
@@ -31,11 +30,11 @@ import {
   Clock3,
   ChevronDown,
   ChevronRight,
-  Circle,
   CircleCheck,
   CornerDownRight,
   ExternalLink,
   FileText,
+  Layers,
   LayoutTemplate,
   Link2,
   LoaderCircle,
@@ -49,6 +48,7 @@ import {
   MousePointerClick,
   Paperclip,
   Pause,
+  PauseCircle,
   Pencil,
   Phone,
   Play,
@@ -64,6 +64,7 @@ import {
   Trash,
   UserRound,
   UserRoundCheck,
+  Users,
   X,
 } from "lucide-react";
 import type { Lead } from "../types/business";
@@ -75,7 +76,6 @@ import { WorkspaceEvaluationReportsBanner } from "./inbox/WorkspaceEvaluationRep
 import {
   channelMeta,
   channelOrder,
-  followUpRuleLabels,
   makeId,
   stages,
   tagMeta,
@@ -88,6 +88,8 @@ import type {
   Attachment,
   ChannelId,
   Conversation,
+  HandlingHistoryItem,
+  HandlingMode,
   InboxMessageButton,
   Message,
   TagId,
@@ -109,7 +111,73 @@ type Props = {
 
 type Folder = "all" | "unread" | "mine";
 type ComposerMode = "reply" | "note";
-const serverOwnedFields = new Set<keyof Conversation>(['id', 'messages', 'preview', 'time', 'unread']);
+const serverOwnedFields = new Set<keyof Conversation>(['id', 'messages', 'preview', 'time', 'unread', 'handlingHistory', 'handlingVersion']);
+
+const HANDLING_FILTER_OPTIONS: Array<{ id: 'all' | HandlingMode; en: string; ar: string }> = [
+  { id: 'all', en: 'All statuses', ar: 'كل الحالات' },
+  { id: 'ai_handling', en: 'AI Handling', ar: 'يديرها الـAI' },
+  { id: 'human_handling', en: 'Human Handling', ar: 'يديرها موظف' },
+  { id: 'ai_paused', en: 'AI Paused', ar: 'الـAI متوقف' },
+];
+
+function handlingDotClass(mode: HandlingMode): string {
+  if (mode === 'ai_handling') return 'bg-emerald-500';
+  if (mode === 'human_handling') return 'bg-[#7C3AED]';
+  return 'bg-amber-500';
+}
+
+function formatHandlingEventLabel(
+  event: HandlingHistoryItem,
+  currentUserName: string,
+  currentUserId: string,
+  isAr: boolean,
+): string {
+  const actor = event.actor_name?.trim() || '';
+  const isMe = Boolean(
+    (currentUserId && event.actor_uid && event.actor_uid === currentUserId) ||
+    (currentUserName && actor && actor.toLowerCase() === currentUserName.toLowerCase()),
+  );
+  switch (event.action) {
+    case 'taken_over':
+      if (event.reason === 'manual_reply') {
+        return isMe
+          ? (isAr ? 'استلمت المحادثة بالرد اليدوي' : 'You took over by replying')
+          : actor
+            ? (isAr ? `استلم ${actor} المحادثة بالرد اليدوي` : `${actor} took over by replying`)
+            : (isAr ? 'تم استلام المحادثة بالرد اليدوي' : 'Taken over by manual reply');
+      }
+      if (event.reason === 'whatsapp_business_app') {
+        return isAr ? 'تم الاستلام عبر تطبيق واتساب بزنس' : 'Taken over via WhatsApp Business App';
+      }
+      return isMe
+        ? (isAr ? 'استلمت المحادثة من الـAI' : 'You took over from AI')
+        : actor
+          ? (isAr ? `استلم ${actor} المحادثة من الـAI` : `${actor} took over from AI`)
+          : (isAr ? 'تم استلام المحادثة من الـAI' : 'Taken over from AI');
+    case 'handed_back':
+      return isMe
+        ? (isAr ? 'أعدت المحادثة إلى الـAI' : 'You handed back to AI')
+        : actor
+          ? (isAr ? `أعاد ${actor} المحادثة إلى الـAI` : `${actor} handed back to AI`)
+          : (isAr ? 'تمت إعادة المحادثة إلى الـAI' : 'Conversation handed back to AI');
+    case 'ai_paused':
+      if (event.reason === 'customer_opt_out') {
+        return isAr ? 'توقف الـAI بطلب العميل' : 'AI paused (customer opted out)';
+      }
+      return isMe
+        ? (isAr ? 'أوقفت الـAI مؤقتاً' : 'You paused AI')
+        : actor
+          ? (isAr ? `أوقف ${actor} الـAI مؤقتاً` : `${actor} paused AI`)
+          : (isAr ? 'تم إيقاف الـAI مؤقتاً' : 'AI paused for this conversation');
+    case 'ai_resumed':
+      return isAr ? 'استأنف الـAI المحادثة' : 'AI resumed the conversation';
+    case 'ai_handoff':
+      return isAr ? 'حوّل الـAI المحادثة للفريق' : 'AI handed off to your team';
+    case 'ai_started':
+    default:
+      return isAr ? 'كان الـAI يدير المحادثة' : 'AI was handling the conversation';
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* Design tokens                                                       */
@@ -122,7 +190,7 @@ const SUBTLE = "text-slate-400 dark:text-[#a2aed0]";
 const ICON_BTN =
   "grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:border-purple-200 hover:bg-purple-50 hover:text-purple-600 dark:border-purple-300/[0.16] dark:bg-white/[0.04] dark:text-[#bcc6e5] dark:hover:border-purple-400/35 dark:hover:bg-purple-500/15 dark:hover:text-purple-200";
 const POPOVER =
-  "absolute z-40 overflow-hidden rounded-xl border border-slate-100 bg-white p-1.5 shadow-[0_18px_45px_-12px_rgba(30,27,75,0.25)] dark:border-purple-300/[0.2] dark:bg-[#171c36]";
+  "inbox-popover-safe absolute z-40 overflow-hidden rounded-xl border border-slate-100 bg-white p-1.5 shadow-[0_18px_45px_-12px_rgba(30,27,75,0.25)] dark:border-purple-300/[0.2] dark:bg-[#171c36]";
 const MENU_ITEM =
   "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[12.5px] font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white";
 
@@ -191,44 +259,6 @@ function useClickOutside(
       document.removeEventListener("keydown", handleKey);
     };
   }, [open, onClose, ref]);
-}
-
-function Toggle({
-  checked,
-  onChange,
-  label,
-  size = "md",
-  disabled,
-}: {
-  checked: boolean;
-  onChange: (value: boolean) => void;
-  label: string;
-  size?: "sm" | "md";
-  disabled?: boolean;
-}) {
-  useUILanguage();
-  const track = size === "sm" ? "h-[18px] w-8" : "h-[22px] w-10";
-  const knob = size === "sm" ? "h-3.5 w-3.5" : "h-[18px] w-[18px]";
-  const shift = size === "sm" ? "translate-x-[14px]" : "translate-x-[18px]";
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={translateText(label)}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={`relative inline-flex shrink-0 items-center px-[2px] rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 disabled:cursor-not-allowed disabled:opacity-50 ${track} ${
-        checked
-          ? "bg-[#7C3AED] shadow-[0_2px_8px_-2px_rgba(124,92,252,0.6)]"
-          : "bg-slate-200 dark:bg-white/15"
-      }`}
-    >
-      <span
-        className={`block ${knob} rounded-full bg-white shadow-sm transition-transform duration-200 ${checked ? shift : "translate-x-0"}`}
-      />
-    </button>
-  );
 }
 
 const TagPill = React.memo(function TagPill({ tag, onRemove, compact }: { tag: TagId; onRemove?: () => void; compact?: boolean }) {
@@ -343,8 +373,20 @@ const ConversationListRow = React.memo(function ConversationListRow({
         {localizeNode(isActive && <span className="absolute bottom-0 start-0 top-0 w-1 bg-[#7C3AED]" />)}
         <Avatar person={c} size={40} channel={c.channel} />
         <span className="min-w-0 flex-1 pt-0.5">
-          <span className={`block truncate text-[13px] font-bold ${HEADING}`}>
-            {c.name}
+          <span className="flex items-center gap-1.5">
+            <span className={`block truncate text-[13px] font-bold ${HEADING}`}>
+              {c.name}
+            </span>
+            <span
+              className={`h-2 w-2 shrink-0 rounded-full ${handlingDotClass(c.handlingMode)}`}
+              title={
+                c.handlingMode === 'ai_handling'
+                  ? (language.startsWith('ar') ? 'الـAI يدير المحادثة' : 'AI Handling')
+                  : c.handlingMode === 'human_handling'
+                    ? (language.startsWith('ar') ? 'يديرها موظف' : 'Human Handling')
+                    : (language.startsWith('ar') ? 'الـAI متوقف مؤقتاً' : 'AI Paused')
+              }
+            />
           </span>
           <span
             className={`mt-0.5 line-clamp-2 text-[12px] leading-[17px] ${
@@ -458,13 +500,14 @@ function VoicePlayer({ note, tone = "light" }: { note: VoiceNote; tone?: "light"
 }
 
 const activityStyle: Record<ActivityKind, { icon: React.ElementType; className: string }> = {
-  ai: { icon: Bot, className: "bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300" },
+  ai: { icon: Sparkles, className: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300" },
   customer: { icon: MessageCircle, className: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300" },
   tag: { icon: Tag, className: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300" },
   created: { icon: MessageSquarePlus, className: "bg-purple-50 text-purple-600 dark:bg-purple-500/15 dark:text-purple-300" },
   agent: { icon: Send, className: "bg-purple-50 text-purple-600 dark:bg-purple-500/15 dark:text-purple-300" },
   note: { icon: StickyNote, className: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300" },
-  handoff: { icon: UserRoundCheck, className: "bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300" },
+  handoff: { icon: UserRoundCheck, className: "bg-purple-50 text-purple-600 dark:bg-purple-500/15 dark:text-purple-300" },
+  pause: { icon: PauseCircle, className: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300" },
 };
 
 /* ------------------------------------------------------------------ */
@@ -486,7 +529,6 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
     members: workspaceMembers,
     getShiftStatus,
     findAssignment,
-    routeRecord,
     manualAssign,
     updateMeta,
   } = useSupportRouting();
@@ -558,7 +600,8 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
     id: `crm-${crmLead.id}-${linkedChannel}`, name: crmLead.name, initials: crmLead.avatar, channel: linkedChannel,
     preview: 'No messages yet', time: 'Just now', unread: 0, tags: [], stage: crmLead.lifecycleStage,
     source: crmLead.source, phone: crmLead.phone ?? '', email: crmLead.email, location: '', assignee: crmLead.owner,
-    aiAutoReply: false, takenOver: true, followUp: Boolean(crmLead.nextFollowUp), followUpRules: [], starred: false, messages: [], activity: [],
+    aiAutoReply: false, takenOver: true, handlingMode: 'human_handling', handlingHistory: [],
+    followUp: Boolean(crmLead.nextFollowUp), followUpRules: [], starred: false, messages: [], activity: [],
   } : undefined;
   const [liveOverrides, setLiveOverrides] = useState<Record<string, Partial<Conversation>>>({});
   const [archivedLiveIds, setArchivedLiveIds] = useState<Set<string>>(() => new Set());
@@ -637,8 +680,10 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
         return {
           ...merged,
           assignee: resolvedAssignee || merged.assignee,
-          takenOver: typeof unified?.takenOver === 'boolean' ? unified.takenOver : merged.takenOver,
-          aiAutoReply: typeof unified?.aiAutoReply === 'boolean' ? unified.aiAutoReply : merged.aiAutoReply,
+          // Keep backend per-conversation handling_mode authoritative (never clobbered by stale supportRouting).
+          handlingMode: merged.handlingMode,
+          takenOver: merged.handlingMode === 'human_handling',
+          aiAutoReply: merged.handlingMode === 'ai_handling',
           stage: unified?.stage || merged.stage,
           tags: validTags && validTags.length ? validTags : merged.tags,
         };
@@ -692,7 +737,10 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [tagFilter, setTagFilter] = useState<TagId[]>([]);
-  const filterScope = `${channelFilter}|${folder}|${deferredSearch}|${tagFilter.join(',')}`;
+  const [handlingFilter, setHandlingFilter] = useState<'all' | HandlingMode>('all');
+  const [handlingBusy, setHandlingBusy] = useState(false);
+  const [tabletDetailsOpen, setTabletDetailsOpen] = useState(false);
+  const filterScope = `${channelFilter}|${folder}|${deferredSearch}|${tagFilter.join(',')}|${handlingFilter}`;
   const [visibleWindow, setVisibleWindow] = useState<{ scope: string; count: number }>({
     scope: filterScope,
     count: INBOX_PAGE_SIZE,
@@ -751,7 +799,7 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
   useClickOutside(assigneeRef, assigneeOpen, () => setAssigneeOpen(false));
   useClickOutside(leadMenuRef, leadMenuOpen, () => setLeadMenuOpen(false));
 
-  const active = conversations.find((c) => c.id === activeId) ?? conversations[0] ?? { id: '', name: '', initials: '', channel: 'webchat', preview: '', time: '', unread: 0, tags: [], stage: '', source: '', phone: '', email: '', location: '', assignee: '', aiAutoReply: false, takenOver: true, followUp: false, followUpRules: [], starred: false, messages: [], activity: [] } as Conversation;
+  const active = conversations.find((c) => c.id === activeId) ?? conversations[0] ?? { id: '', name: '', initials: '', channel: 'webchat', preview: '', time: '', unread: 0, tags: [], stage: '', source: '', phone: '', email: '', location: '', assignee: '', aiAutoReply: false, takenOver: false, handlingMode: 'ai_handling', handlingHistory: [], followUp: false, followUpRules: [], starred: false, messages: [], activity: [] } as Conversation;
   const [messageWindow, setMessageWindow] = useState<{ convId: string; count: number }>({
     convId: active.id,
     count: INBOX_MESSAGE_PAGE_SIZE,
@@ -786,60 +834,15 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
       );
   const activeChannelKey = active.channel === 'email' ? 'webchat' : active.channel;
   const activeChannelLive = demoInbox ? true : Boolean(gosAI.assistant.channels?.[activeChannelKey]);
-  const aiReplying = workspaceAiLive && activeChannelLive && active.aiAutoReply && !active.takenOver;
+  const aiName = active.assistantName || (demoInbox ? 'Nova' : gosAI.assistant.name?.trim() || 'UpKlick AI');
+  const activeHandlingMode: HandlingMode = active.handlingMode;
+  const aiReplying = activeHandlingMode === 'ai_handling' && (demoInbox || (workspaceAiLive && activeChannelLive && readyKnowledgeCount > 0));
 
   useEffect(() => {
     if (!demoInbox && !gosAI.loading && gosAI.assistant.live_enabled !== aiMode) {
       setAiMode(Boolean(gosAI.assistant.live_enabled));
     }
   }, [demoInbox, gosAI.loading, gosAI.assistant.live_enabled]);
-
-  const toggleWorkspaceAi = async (value: boolean) => {
-    if (demoInbox) {
-      setAiMode(value);
-      void gosApi.updateAssistant({ live_enabled: value }).catch(() => null);
-      showToast.success(value ? translateText("AI replies resumed across all channels.") : translateText("AI replies paused across all channels."));
-      return;
-    }
-    if (value && readyKnowledgeCount === 0) {
-      showToast.error(isAr ? 'ارفع ودرّب قاعدة المعرفة أولاً حتى يتمكن الذكاء الاصطناعي من الرد.' : translateText('Upload and train your Knowledge Base first before going live.'));
-      return;
-    }
-    const ok = await gosAI.updateAssistant({ live_enabled: value });
-    if (ok) {
-      setAiMode(value);
-      showToast.success(
-        value
-          ? (isAr ? 'تم تفعيل الرد التلقائي بالذكاء الاصطناعي.' : translateText('AI auto-replies are now live across enabled channels.'))
-          : (isAr ? 'تم إيقاف الرد التلقائي مؤقتاً.' : translateText('AI auto-replies paused workspace-wide.')),
-      );
-    }
-  };
-
-  const enableActiveChannelAi = async () => {
-    if (demoInbox) return;
-    if (readyKnowledgeCount === 0) {
-      showToast.error(
-        isAr
-          ? 'أضف مصدر معرفة جاهز في المتابعة الذكية أولاً قبل تفعيل الرد التلقائي.'
-          : translateText('Add a ready knowledge source in AI Follow-Up before turning on live AI replies.'),
-      );
-      return;
-    }
-    try {
-      await gosApi.updateChannel(activeChannelKey, true);
-      const ok = await gosAI.updateAssistant({
-        live_enabled: true,
-        channels: { ...gosAI.assistant.channels, [activeChannelKey]: true },
-      });
-      if (ok) {
-        setAiMode(true);
-        showToast.success(isAr ? `تم تفعيل الرد التلقائي لقناة ${channelMeta[active.channel].label}.` : `AI auto-reply enabled for ${channelMeta[active.channel].label}.`);
-      }
-    } catch (error) {
-      showToast.error(backendError(error));
-    }
-  };
 
   const triggerAiReplyNow = async () => {
     if (!active.id || aiReplySending) return;
@@ -853,7 +856,7 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
             : translateText('No matching answer was found in your Knowledge Base for this message — add it to Knowledge or reply manually.'),
         );
       } else {
-        updateActive({ aiAutoReply: true, takenOver: false, aiState: 'answered' });
+        updateActive({ handlingMode: 'ai_handling', aiAutoReply: true, takenOver: false, aiState: 'answered' });
         showToast.success(isAr ? 'تم إرسال رد الذكاء الاصطناعي من قاعدة المعرفة!' : translateText('AI reply sent from your Knowledge Base!'));
       }
       inboxApi.retry();
@@ -890,10 +893,11 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
         if (!assignedByName && !assignedById) return false;
       }
       if (tagFilter.length && !c.tags.some((t) => tagFilter.includes(t))) return false;
+      if (handlingFilter !== 'all' && c.handlingMode !== handlingFilter) return false;
       if (query && !matchesLocalizedSearch(deferredSearch, [c.name, c.preview, c.email, c.assignee])) return false;
       return true;
     });
-  }, [channelFilter, conversations, folder, deferredSearch, tagFilter, currentUser.id, currentUser.name, findAssignment, matchLeadForConv]);
+  }, [channelFilter, conversations, folder, deferredSearch, tagFilter, handlingFilter, currentUser.id, currentUser.name, findAssignment, matchLeadForConv]);
 
   const renderedConversations = useMemo(
     () => (visible.length > visibleCount ? visible.slice(0, visibleCount) : visible),
@@ -1064,9 +1068,23 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
     put({ status: 'sending', error: undefined });
     setSending(true);
     try {
-      await gosApi.replyToConversation(conversationId, text, cleanButtons);
-      // The server copy replaces this one on the next refresh.
+      const res = await gosApi.replyToConversation(conversationId, text, cleanButtons);
+      // The server copy replaces this one on the next refresh; reflect instant human takeover immediately.
       put({ status: undefined });
+      const returnedMode = res?.conversation?.handling_mode;
+      if (returnedMode === 'human_handling' || conversationId === active.id) {
+        setLiveOverrides(prev => ({
+          ...prev,
+          [conversationId]: {
+            ...(prev[conversationId] || {}),
+            handlingMode: 'human_handling',
+            takenOver: true,
+            aiAutoReply: false,
+            aiState: 'human_takeover',
+            handledByName: currentUser.name || prev[conversationId]?.handledByName,
+          },
+        }));
+      }
       setSent(true);
       inboxApi.retry();
     } catch (error) {
@@ -1201,61 +1219,121 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
     });
   };
 
-  const toggleTakeover = async () => {
-    const isHumanHandling = active.takenOver || !active.aiAutoReply;
-    const takingOver = !isHumanHandling;
-    updateActive({
-      takenOver: takingOver,
-      aiAutoReply: !takingOver,
-      followUp: !takingOver,
-      aiState: takingOver ? 'human_takeover' : 'answered',
-    });
-    if (!demoInbox && active.id && !active.id.startsWith('crm-')) {
-      try {
-        await gosApi.setConversationAi(active.id, !takingOver);
-      } catch (error) {
-        showToast.error(backendError(error));
+  const setHandlingMode = async (nextMode: HandlingMode, reason?: string) => {
+    if (!active.id || handlingBusy) return;
+    const prevMode = active.handlingMode;
+    if (prevMode === nextMode && !reason) return;
+    const nowIso = new Date().toISOString();
+    const actionName = nextMode === 'human_handling'
+      ? 'taken_over'
+      : nextMode === 'ai_paused'
+        ? 'ai_paused'
+        : prevMode === 'human_handling'
+          ? 'handed_back'
+          : 'ai_resumed';
+    const optimisticEvent: HandlingHistoryItem = {
+      id: makeId('hh'),
+      action: actionName,
+      from_mode: prevMode,
+      to_mode: nextMode,
+      actor_type: 'human',
+      actor_uid: currentUser.id || null,
+      actor_name: currentUser.name || null,
+      reason: reason || null,
+      created_at: nowIso,
+    };
+
+    const targetId = active.id;
+    const optimisticPatch: Partial<Conversation> = {
+      handlingMode: nextMode,
+      takenOver: nextMode === 'human_handling',
+      aiAutoReply: nextMode === 'ai_handling',
+      followUp: nextMode === 'ai_handling',
+      aiState: nextMode === 'human_handling' ? 'human_takeover' : nextMode === 'ai_paused' ? 'paused' : 'answered',
+      handledByName: nextMode === 'human_handling' ? (currentUser.name || active.handledByName) : null,
+      handledByUid: nextMode === 'human_handling' ? (currentUser.id || null) : null,
+    };
+
+    if (demoInbox) {
+      setLocalConversations(list =>
+        list.map(c =>
+          c.id === targetId
+            ? { ...c, ...optimisticPatch, handlingHistory: [optimisticEvent, ...(c.handlingHistory || [])] }
+            : c,
+        ),
+      );
+    } else {
+      setLiveOverrides(prev => ({ ...prev, [targetId]: { ...(prev[targetId] || {}), ...optimisticPatch } }));
+      if (!targetId.startsWith('crm-')) {
+        setHandlingBusy(true);
+        try {
+          const res = await gosApi.setConversationHandling(targetId, nextMode, reason);
+          const srv = res?.conversation;
+          if (srv) {
+            setLiveOverrides(prev => {
+              const next = { ...prev };
+              if (next[targetId]) {
+                const { handlingMode: _hm, takenOver: _to, aiAutoReply: _aa, aiState: _as, handledByName: _hn, handledByUid: _hu, ...rest } = next[targetId];
+                if (Object.keys(rest).length) next[targetId] = rest;
+                else delete next[targetId];
+              }
+              return next;
+            });
+          }
+          inboxApi.retry();
+        } catch (error) {
+          // Revert optimistic state if server rejected the transition
+          setLiveOverrides(prev => ({
+            ...prev,
+            [targetId]: {
+              ...(prev[targetId] || {}),
+              handlingMode: prevMode,
+              takenOver: prevMode === 'human_handling',
+              aiAutoReply: prevMode === 'ai_handling',
+            },
+          }));
+          showToast.error(backendError(error));
+          return;
+        } finally {
+          setHandlingBusy(false);
+        }
       }
     }
-    if (takingOver) {
-      void routeRecord({
-        trigger: 'handoff',
-        conversationId: active.id,
+
+    if (nextMode === 'human_handling') {
+      void updateMeta({
+        conversationId: targetId,
         leadId: activeMatchedLead?.id,
         customerName: active.name || 'Visitor',
         customerEmail: active.email,
         customerPhone: active.phone,
-        channel: active.channel,
-      }).then(routed => {
-        if (routed?.assignedAgentName) {
-          updateActive({
-            assignee: routed.assignedAgentName,
-            takenOver: true,
-            aiAutoReply: false,
-          });
-          if (routed.assignedAgentName.trim().toLowerCase() !== currentUser.name.trim().toLowerCase()) {
-            logActivity('handoff', `Routed to ${routed.assignedAgentName}`);
-            showToast.info(`${translateText('Routed to')} ${routed.assignedAgentName}`);
-          }
-        }
+        patch: { takenOver: true, aiAutoReply: false },
       });
+      inputRef.current?.focus();
     } else {
       void updateMeta({
-        conversationId: active.id,
+        conversationId: targetId,
         leadId: activeMatchedLead?.id,
         customerName: active.name || 'Visitor',
         customerEmail: active.email,
         customerPhone: active.phone,
-        patch: { takenOver: false, aiAutoReply: true },
+        patch: { takenOver: false, aiAutoReply: nextMode === 'ai_handling' },
       });
     }
-    logActivity("handoff", takingOver ? `${currentUser.name} took over` : "Conversation handed back to AI");
+
+    const firstName = active.name.split(' ')[0] || active.name;
     showToast.success(
-      takingOver
-        ? (isAr ? `أنت تتولى الرد على ${active.name.split(" ")[0]} الآن.` : `You're now handling ${active.name.split(" ")[0]}'s conversation.`)
-        : (isAr ? "تمت إعادة المحادثة للرد التلقائي بالذكاء الاصطناعي." : translateText("AI is handling this conversation again.")),
+      nextMode === 'human_handling'
+        ? (isAr ? `أنت تتولى الرد على ${firstName} الآن.` : `You're now handling ${firstName}'s conversation.`)
+        : nextMode === 'ai_paused'
+          ? (isAr ? 'تم إيقاف الـAI مؤقتاً لهذه المحادثة.' : 'AI is paused for this conversation.')
+          : (isAr ? 'تمت إعادة المحادثة للـAI.' : 'AI is handling this conversation again.'),
     );
-    if (takingOver) inputRef.current?.focus();
+  };
+
+  const toggleTakeover = async () => {
+    const nextMode: HandlingMode = active.handlingMode === 'human_handling' ? 'ai_handling' : 'human_handling';
+    await setHandlingMode(nextMode);
   };
 
   const archiveActive = async () => {
@@ -1309,11 +1387,15 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
 
   /* ------------------------------------------------------------------ */
   return (
-    <div data-mobile-pane={mobileInboxPane} className="inbox-root flex h-full min-h-0 w-full min-w-0 flex-1 flex-col gap-3 overflow-hidden bg-slate-50/50 p-3 dark:bg-transparent">
+    <div
+      data-mobile-pane={mobileInboxPane}
+      data-tablet-details={tabletDetailsOpen ? "open" : "closed"}
+      className="inbox-root flex h-full min-h-0 w-full min-w-0 flex-1 flex-col gap-3 overflow-hidden bg-slate-50/50 p-3 dark:bg-transparent"
+    >
       {!demoInbox && inboxApi.error && <div role="alert" className={CARD + ' p-3'}>{inboxApi.error} <button onClick={inboxApi.retry}>{translateText("Retry")}</button></div>}
       {!demoInbox && inboxApi.initialLoading && <div role="status" className="sr-only" aria-label={translateText("Loading conversations")} />}
-      {/* ============ Channel filter strip ============ */}
-      <div className={`${CARD} inbox-channel-strip flex h-[54px] shrink-0 items-center gap-2 sm:gap-3 px-2.5`}>
+      {/* ============ Channel filter strip (no duplicated global automation toggles) ============ */}
+      <div className={`${CARD} inbox-channel-strip flex h-[54px] shrink-0 items-center gap-2 px-2.5 sm:gap-3`}>
         <div className="inbox-scroll-x flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" role="tablist" aria-label={translateText("Filter by channel")}>
           {localizeNode((["all", ...visibleChannels] as const).map((id) => {
             const isActive = channelFilter === id;
@@ -1357,16 +1439,6 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
               </button>
             );
           }))}
-        </div>
-        <div className="flex shrink-0 items-center gap-2.5 rounded-xl border border-purple-100 bg-gradient-to-r from-purple-50 to-white py-1.5 ps-3 pe-2 dark:border-purple-400/20 dark:from-purple-500/10 dark:to-transparent">
-          <Sparkles size={15} className="text-[#7C3AED]" fill="currentColor" />
-          <span className="hidden sm:inline text-[13px] font-semibold text-slate-800 dark:text-slate-100">{translateText(demoInbox ? 'Local demo' : workspaceAiLive ? 'AI Active' : 'AI Paused')}</span>
-          <Toggle
-            checked={workspaceAiLive}
-            disabled={gosAI.saving}
-            onChange={(value) => void toggleWorkspaceAi(value)}
-            label="Toggle AI across the inbox"
-          />
         </div>
       </div>
 
@@ -1429,19 +1501,42 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                 onClick={() => setFilterOpen((v) => !v)}
                 aria-label={translateText("Filter conversations")}
                 aria-expanded={filterOpen}
-                className={`${ICON_BTN} relative h-9 w-9 ${filterOpen || tagFilter.length ? "border-purple-200 bg-purple-50 text-purple-600" : ""}`}
+                className={`${ICON_BTN} relative h-9 w-9 ${filterOpen || tagFilter.length || handlingFilter !== 'all' ? "border-purple-200 bg-purple-50 text-purple-600" : ""}`}
               >
                 <SlidersHorizontal size={15} />
-                {localizeNode(tagFilter.length > 0 && (
-                  <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-[#7C3AED] px-1 text-[9px] font-bold text-white">
-                    {localizeNode(tagFilter.length)}
+                {(tagFilter.length + (handlingFilter !== 'all' ? 1 : 0)) > 0 && (
+                  <span className="absolute -end-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-[#7C3AED] px-1 text-[9px] font-bold text-white">
+                    {tagFilter.length + (handlingFilter !== 'all' ? 1 : 0)}
                   </span>
-                ))}
+                )}
               </button>
               <AnimatePresence>
-                {localizeNode(filterOpen && (
-                  <motion.div {...popIn} className={`${POPOVER} end-0 top-[calc(100%+6px)] w-52`}>
-                    <p className={`px-2.5 pb-1 pt-1.5 text-[10.5px] font-bold uppercase tracking-wider ${SUBTLE}`}>{translateText("Filter by tag")}</p>
+                {filterOpen && (
+                  <motion.div {...popIn} className={`${POPOVER} end-0 top-[calc(100%+6px)] w-56`}>
+                    <p className={`px-2.5 pb-1 pt-1.5 text-[10.5px] font-bold uppercase tracking-wider ${SUBTLE}`}>
+                      {isAr ? 'حالة التحكم' : translateText('Handling status')}
+                    </p>
+                    {HANDLING_FILTER_OPTIONS.map((opt) => {
+                      const activeOpt = handlingFilter === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setHandlingFilter(opt.id)}
+                          className={MENU_ITEM}
+                        >
+                          <span
+                            className={`h-2 w-2 shrink-0 rounded-full ${
+                              opt.id === 'all' ? 'bg-slate-300 dark:bg-slate-600' : handlingDotClass(opt.id)
+                            }`}
+                          />
+                          <span className="flex-1 truncate">{isAr ? opt.ar : translateText(opt.en)}</span>
+                          {activeOpt && <Check size={13} className="text-[#7C3AED]" />}
+                        </button>
+                      );
+                    })}
+                    <div className="my-1.5 border-t border-slate-100 dark:border-white/10" />
+                    <p className={`px-2.5 pb-1 text-[10.5px] font-bold uppercase tracking-wider ${SUBTLE}`}>{translateText("Filter by tag")}</p>
                     {localizeNode((Object.keys(tagMeta) as TagId[]).map((tag) => {
                       const checked = tagFilter.includes(tag);
                       return (
@@ -1464,10 +1559,19 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                       );
                     }))}
                     <div className="mt-1 border-t border-slate-100 pt-1 dark:border-white/10">
-                      <button onClick={() => setTagFilter([])} className={`${MENU_ITEM} justify-center text-purple-600`}>{translateText("Clear filters")}</button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTagFilter([]);
+                          setHandlingFilter('all');
+                        }}
+                        className={`${MENU_ITEM} justify-center text-purple-600`}
+                      >
+                        {isAr ? 'مسح الفلاتر' : translateText("Clear filters")}
+                      </button>
                     </div>
                   </motion.div>
-                ))}
+                )}
               </AnimatePresence>
             </div>
           </div>
@@ -1520,40 +1624,33 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
         {/* ---------- Column 2: chat thread ---------- */}
         <section className={`${CARD} inbox-col-thread flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden`} aria-label={translateText(`Conversation with ${active.name}`)}>
           {/* chat header */}
-          <header className="inbox-thread-header flex shrink-0 items-center gap-2 sm:gap-3 border-b border-slate-100 px-3 sm:px-5 py-2.5 sm:py-3 dark:border-white/[0.06]">
-            <button type="button" onClick={() => setMobileInboxPane("list")} aria-label={language === "ar" ? "العودة للمحادثات" : translateText("Back to conversations")} className={`${ICON_BTN} relative h-9 w-9 md:hidden`}>
+          <header className="inbox-thread-header flex shrink-0 items-center gap-2 border-b border-slate-100 px-3 py-2.5 sm:gap-3 sm:px-5 sm:py-3 dark:border-white/[0.06]">
+            <button
+              type="button"
+              id="inbox-mobile-back"
+              onClick={() => setMobileInboxPane("list")}
+              aria-label={isAr ? "العودة للمحادثات" : translateText("Back to conversations")}
+              className={`${ICON_BTN} relative h-9 w-9 min-[901px]:hidden`}
+            >
               <ArrowLeft size={16} className="rtl:rotate-180" />
               {unreadTotal > 0 && <span className="absolute -end-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">{unreadTotal}</span>}
             </button>
-          {/* chat header */}
 
-            <Avatar person={active} size={42} />
-            <div className="min-w-0">
-              <h2 className={`truncate text-[15px] font-bold leading-5 ${HEADING}`}>{active.name}</h2>
-              <p className={`mt-0.5 flex items-center gap-1.5 text-[12px] ${MUTED}`}>
-                <ChannelIcon channel={active.channel} size={14} />
-                {localizeNode(channelMeta[active.channel].label)}
+            <Avatar person={active} size={40} />
+            <div className="min-w-0 flex-1 min-[901px]:flex-initial">
+              <h2 className={`truncate text-[14.5px] font-bold leading-5 sm:text-[15px] ${HEADING}`}>{active.name}</h2>
+              <p className={`mt-0.5 flex items-center gap-1.5 text-[11.5px] sm:text-[12px] ${MUTED}`}>
+                <ChannelIcon channel={active.channel} size={13} />
+                <span className="truncate">{localizeNode(channelMeta[active.channel].label)}</span>
               </p>
             </div>
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 ps-2">
+            <div className="inbox-header-meta flex min-w-0 flex-1 flex-wrap items-center gap-1.5 ps-2">
+              {active.stage && (
+                <span className="inline-flex h-[22px] items-center rounded-md bg-orange-50 px-2 text-[11px] font-semibold text-orange-600 dark:bg-orange-500/15 dark:text-orange-300">
+                  {localizeNode(active.stage)}
+                </span>
+              )}
               {localizeNode(active.tags[0] && <TagPill tag={active.tags[0]} />)}
-              {localizeNode(aiReplying ? (
-                <span className="inline-flex h-[22px] items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 text-[11px] font-semibold text-emerald-600 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300">
-                  <Sparkles size={11} fill="currentColor" />{translateText(" AI Active")}</span>
-              ) : active.aiState === 'handoff' ? (
-                <span className="inline-flex h-[22px] items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 text-[11px] font-semibold text-amber-700 dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-300">
-                  <CircleAlert size={11} /> {isAr ? 'بانتظار رد الفريق' : translateText('Needs Human')}
-                </span>
-              ) : (
-                <span className="inline-flex h-[22px] items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 text-[11px] font-semibold text-slate-500 dark:border-white/10 dark:bg-white/10 dark:text-slate-300">
-                  <UserRound size={11} />{' '}
-                  {active.takenOver
-                    ? active.assignee && active.assignee.trim().toLowerCase() !== (currentUser.name || '').trim().toLowerCase()
-                      ? `${translateText('Handled by')} ${active.assignee}`
-                      : translateText("You're handling")
-                    : translateText('AI paused')}
-                </span>
-              ))}
               {active.lastAction?.type === 'book' && (
                 <button
                   type="button"
@@ -1577,7 +1674,21 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
             >
               <Star size={16} fill={active.starred ? "currentColor" : "none"} />
             </button>
-            <button type="button" onClick={() => setMobileInboxPane("details")} aria-label={language === "ar" ? "تفاصيل العميل" : translateText("Lead details")} className={`${ICON_BTN} h-9 w-9 md:hidden`}><UserRound size={16} /></button>
+            <button
+              type="button"
+              id="inbox-details-toggle"
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+                  setMobileInboxPane("details");
+                } else {
+                  setTabletDetailsOpen(v => !v);
+                }
+              }}
+              aria-label={isAr ? "تفاصيل العميل" : translateText("Lead details")}
+              className={`${ICON_BTN} h-9 w-9 min-[1200px]:hidden`}
+            >
+              <UserRound size={16} />
+            </button>
             <div className="relative" ref={moreRef}>
               <button
                 id="inbox-more"
@@ -1589,8 +1700,32 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                 <MoreHorizontal size={16} />
               </button>
               <AnimatePresence>
-                {localizeNode(moreOpen && (
+                {moreOpen && (
                   <motion.div {...popIn} className={`${POPOVER} end-0 top-[calc(100%+6px)] w-56`}>
+                    {activeHandlingMode !== 'ai_paused' ? (
+                      <button
+                        className={MENU_ITEM}
+                        onClick={() => {
+                          setMoreOpen(false);
+                          void setHandlingMode('ai_paused');
+                        }}
+                      >
+                        <PauseCircle size={15} className="text-amber-500" />
+                        {isAr ? 'إيقاف الـAI مؤقتاً' : 'Pause AI for this chat'}
+                      </button>
+                    ) : (
+                      <button
+                        className={MENU_ITEM}
+                        onClick={() => {
+                          setMoreOpen(false);
+                          void setHandlingMode('ai_handling');
+                        }}
+                      >
+                        <Sparkles size={15} className="text-emerald-500" />
+                        {isAr ? 'استئناف الـAI' : 'Resume AI for this chat'}
+                      </button>
+                    )}
+                    <div className="my-1 border-t border-slate-100 dark:border-white/10" />
                     <button
                       className={MENU_ITEM}
                       onClick={() => {
@@ -1634,7 +1769,7 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                     <button className={`${MENU_ITEM} text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400`} onClick={archiveActive}>
                       <Archive size={15} />{translateText(" Archive conversation")}</button>
                   </motion.div>
-                ))}
+                )}
               </AnimatePresence>
             </div>
           </header>
@@ -1646,76 +1781,111 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
             />
           )}
 
-          {/* Live AI & Knowledge Base status banner */}
-          {!demoInbox && active.id && (readyKnowledgeCount === 0 || !workspaceAiLive || !activeChannelLive || active.aiState === 'handoff' || active.takenOver || active.aiState === 'human_takeover') && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/70 bg-amber-50/70 px-4 py-2 text-[12px] text-amber-900 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-100">
-              <div className="flex items-center gap-2 min-w-0">
-                <Sparkles size={14} className="shrink-0 text-amber-600 dark:text-amber-300" />
-                <span className="truncate">
-                  {readyKnowledgeCount === 0
-                    ? (isAr ? 'قاعدة المعرفة غير مدرّبة بعد — ارفع ملفاتك أو نصوصك حتى يبدأ الذكاء الاصطناعي في الرد تلقائياً.' : translateText('Knowledge Base is not trained yet — upload sources so AI can reply automatically.'))
-                    : !workspaceAiLive
-                      ? (isAr ? 'الرد التلقائي بالذكاء الاصطناعي متوقف حالياً على مستوى مساحة العمل.' : translateText('AI auto-reply is currently paused workspace-wide.'))
-                      : !activeChannelLive
-                        ? (isAr ? `الرد التلقائي متوقف على قناة ${channelMeta[active.channel].label}.` : `AI auto-reply is paused on ${channelMeta[active.channel].label}.`)
-                        : active.aiState === 'handoff'
-                          ? (isAr ? 'تم تحويل المحادثة للفريق وإيقاف الرد التلقائي مؤقتاً حتى يتواصل أحد ممثلي الفريق مع العميل.' : 'Conversation handed off to your team — AI auto-reply is paused so a teammate can take over cleanly.')
-                          : (isAr ? 'تم إيقاف الرد التلقائي لهذه المحادثة لأن أحد أعضاء الفريق (أو تطبيق واتساب بزنس) تولّى الرد يدوياً.' : 'AI auto-reply is paused on this chat because a teammate (or WhatsApp Business app) took over manually.')}
-                </span>
+          {/* Dedicated 3-State Handling Status Banner (AI Handling / Human Handling / AI Paused) */}
+          {active.id && (
+            <div
+              role="status"
+              data-handling-mode={activeHandlingMode}
+              className={`inbox-handling-banner mx-3 mt-2.5 flex shrink-0 items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 sm:mx-4 ${
+                activeHandlingMode === 'ai_handling'
+                  ? 'border-emerald-200/80 bg-emerald-50/85 text-emerald-950 dark:border-emerald-400/25 dark:bg-emerald-500/12 dark:text-emerald-100'
+                  : activeHandlingMode === 'human_handling'
+                    ? 'border-purple-200/80 bg-purple-50/85 text-purple-950 dark:border-purple-400/25 dark:bg-purple-500/15 dark:text-purple-100'
+                    : 'border-amber-200/80 bg-amber-50/85 text-amber-950 dark:border-amber-400/25 dark:bg-amber-500/12 dark:text-amber-100'
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className={`h-3 w-3 shrink-0 rounded-full ${handlingDotClass(activeHandlingMode)}`} />
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-bold leading-tight">
+                    {activeHandlingMode === 'ai_handling'
+                      ? (isAr ? 'الـAI يدير هذه المحادثة' : 'AI is handling this conversation')
+                      : activeHandlingMode === 'human_handling'
+                        ? active.handledByName && active.handledByName.toLowerCase() !== (currentUser.name || '').toLowerCase()
+                          ? (isAr ? `${active.handledByName} يدير هذه المحادثة` : `${active.handledByName} is handling this conversation`)
+                          : (isAr ? 'أنت تدير هذه المحادثة' : 'You are handling this conversation')
+                        : (isAr ? 'الـAI متوقف مؤقتاً لهذه المحادثة' : 'AI is paused for this conversation')}
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] opacity-80">
+                    {activeHandlingMode === 'ai_handling'
+                      ? (!demoInbox && readyKnowledgeCount === 0
+                        ? (isAr ? 'قاعدة المعرفة غير مدرّبة بعد — اضبطها من قسم AI Follow-Up.' : 'Knowledge Base is not trained yet — configure it in AI Follow-Up.')
+                        : !demoInbox && (!workspaceAiLive || !activeChannelLive)
+                          ? (isAr ? 'الرد التلقائي متوقف في إعدادات AI Follow-Up.' : 'Auto-reply is currently off in AI Follow-Up settings.')
+                          : (isAr ? `${aiName} يرد على العميل تلقائياً.` : `${aiName} is replying to the customer automatically.`))
+                      : activeHandlingMode === 'human_handling'
+                        ? (isAr ? 'تم إيقاف ردود الـAI لهذه المحادثة لمنع تعارض الردود.' : 'AI replies are paused for this chat to prevent overlapping replies.')
+                        : (isAr ? 'الردود التلقائية متوقفة حتى تعيدها للـAI أو تستلم المحادثة.' : 'Automatic replies are off until you hand back to AI or take over.')}
+                  </p>
+                </div>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {readyKnowledgeCount === 0 ? (
+              <div className="inbox-handling-banner-actions flex shrink-0 items-center gap-2">
+                {activeHandlingMode === 'ai_handling' && (
                   <button
+                    id="inbox-banner-take-over"
                     type="button"
-                    onClick={() => navigate('/dashboard/follow-up')}
-                    className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
+                    disabled={handlingBusy}
+                    onClick={() => void setHandlingMode('human_handling')}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-purple-200 bg-white px-3 text-[12px] font-semibold text-purple-700 shadow-xs transition hover:border-purple-300 hover:bg-purple-50 disabled:opacity-60 dark:border-purple-400/35 dark:bg-white/10 dark:text-purple-100"
                   >
-                    {isAr ? 'فتح قاعدة المعرفة' : translateText('Open Knowledge')}
+                    <Users size={13.5} />
+                    <span>{isAr ? 'استلام المحادثة' : 'Take over'}</span>
                   </button>
-                ) : !workspaceAiLive ? (
+                )}
+                {activeHandlingMode === 'human_handling' && (
                   <button
+                    id="inbox-banner-hand-back"
                     type="button"
-                    disabled={gosAI.saving}
-                    onClick={() => void toggleWorkspaceAi(true)}
-                    className="rounded-lg bg-[#7C3AED] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-purple-700 disabled:opacity-60"
+                    disabled={handlingBusy}
+                    onClick={() => void setHandlingMode('ai_handling')}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[#7C3AED] px-3 text-[12px] font-semibold text-white shadow-xs transition hover:bg-[#6D28D9] disabled:opacity-60"
                   >
-                    {isAr ? 'تفعيل الرد التلقائي' : translateText('Turn AI On')}
+                    <Sparkles size={13.5} />
+                    <span>{isAr ? 'إعادة للـAI' : 'Hand back to AI'}</span>
                   </button>
-                ) : !activeChannelLive ? (
-                  <button
-                    type="button"
-                    disabled={gosAI.saving}
-                    onClick={() => void enableActiveChannelAi()}
-                    className="rounded-lg bg-[#7C3AED] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-purple-700 disabled:opacity-60"
-                  >
-                    {isAr ? `تفعيل ${channelMeta[active.channel].label}` : `Enable ${channelMeta[active.channel].label}`}
-                  </button>
-                ) : (
+                )}
+                {activeHandlingMode === 'ai_paused' && (
                   <>
                     <button
+                      id="inbox-banner-take-over"
                       type="button"
-                      onClick={() => void toggleTakeover()}
-                      className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-50 min-[1200px]:hidden dark:border-amber-400/30 dark:bg-white/10 dark:text-amber-200"
+                      disabled={handlingBusy}
+                      onClick={() => void setHandlingMode('human_handling')}
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[#7C3AED] px-3 text-[12px] font-semibold text-white shadow-xs transition hover:bg-[#6D28D9] disabled:opacity-60"
                     >
-                      {localizeNode("Hand back to AI")}
+                      <Users size={13.5} />
+                      <span>{isAr ? 'استلام المحادثة' : 'Take over'}</span>
                     </button>
                     <button
+                      id="inbox-banner-hand-back"
                       type="button"
-                      disabled={aiReplySending}
-                      onClick={() => void triggerAiReplyNow()}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#7C3AED] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-purple-700 disabled:opacity-60"
+                      disabled={handlingBusy}
+                      onClick={() => void setHandlingMode('ai_handling')}
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-[12px] font-semibold text-amber-800 shadow-xs transition hover:bg-amber-50 disabled:opacity-60 dark:border-amber-400/35 dark:bg-white/10 dark:text-amber-200"
                     >
-                      {aiReplySending ? <LoaderCircle size={12} className="animate-spin" /> : <Sparkles size={12} />}
-                      <span>{aiReplySending ? (isAr ? 'جارٍ الرد…' : translateText('Replying…')) : (isAr ? 'رد بالذكاء الاصطناعي' : translateText('Reply with AI'))}</span>
+                      <Sparkles size={13.5} />
+                      <span>{isAr ? 'إعادة للـAI' : 'Hand back to AI'}</span>
                     </button>
                   </>
+                )}
+                {!demoInbox && activeHandlingMode === 'ai_handling' && readyKnowledgeCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={aiReplySending}
+                    onClick={() => void triggerAiReplyNow()}
+                    title={isAr ? 'رد الآن بالـAI' : 'Trigger AI reply now'}
+                    className="hidden h-8 shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[11.5px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 sm:inline-flex"
+                  >
+                    {aiReplySending ? <LoaderCircle size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                    <span>{aiReplySending ? (isAr ? 'جارٍ الرد…' : 'Replying…') : (isAr ? 'رد الآن' : 'Reply')}</span>
+                  </button>
                 )}
               </div>
             </div>
           )}
 
           {/* message thread */}
-          <div ref={threadRef} className="inbox-scroll inbox-thread-bg min-h-0 flex-1 overflow-y-auto px-5 py-4 2xl:px-8">
+          <div ref={threadRef} className="inbox-scroll inbox-thread-bg inbox-thread-messages min-h-0 flex-1 overflow-y-auto px-5 py-4 2xl:px-8">
             <div className="mb-4 flex justify-center">
               <span className="rounded-full border border-slate-100 bg-white px-3 py-1 text-[11px] font-semibold text-slate-500 shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-slate-300">{translateText("Today")}</span>
             </div>
@@ -1742,9 +1912,15 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                       className={`flex items-end gap-2.5 ${incoming ? "justify-start" : "justify-end"}`}
                     >
                       {localizeNode(incoming && <Avatar person={active} size={30} />)}
-                      <div className={`flex max-w-[78%] flex-col ${incoming ? "items-start" : "items-end"} 2xl:max-w-[68%]`}>
+                      <div className={`inbox-bubble-wrap flex max-w-[78%] flex-col ${incoming ? "items-start" : "items-end"} 2xl:max-w-[68%]`}>
+                        {m.sender === "ai" && (
+                          <span className="mb-1 inline-flex items-center gap-1 rounded-full border border-purple-200/80 bg-purple-50/90 px-2 py-0.5 text-[10.5px] font-semibold text-purple-700 dark:border-purple-400/30 dark:bg-purple-500/15 dark:text-purple-200">
+                            <Sparkles size={10} fill="currentColor" />
+                            <span>{m.actorName || aiName} ({isAr ? 'الـAI' : 'AI'})</span>
+                          </span>
+                        )}
                         <div
-                          className={`rounded-2xl px-4 py-3 text-[13px] leading-[1.6] ${
+                          className={`inbox-bubble-text rounded-2xl px-4 py-3 text-[13px] leading-[1.6] ${
                             incoming
                               ? "rounded-bl-md border border-slate-100 bg-white text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.05)] dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200"
                               : isNote
@@ -1910,17 +2086,18 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                               )}
                             </span>
                           )}
-                          {localizeNode(m.sender === "ai" && (
+                          {m.sender === "ai" && (
                             <>
-                              <Sparkles size={10} className="text-purple-400" fill="currentColor" />{translateText(" AI Assistant ·")}
+                              <Sparkles size={10} className="text-purple-400" fill="currentColor" />
+                              <span>{m.actorName || aiName} ·</span>
                               {(m.citationsCount ?? 0) > 0 && (
                                 <span className="rounded bg-purple-100/80 px-1.5 py-0.5 text-[9.5px] font-semibold text-purple-700 dark:bg-purple-500/20 dark:text-purple-200">
                                   {isAr ? 'من قاعدة المعرفة' : translateText('Knowledge Base')}
                                 </span>
                               )}
                             </>
-                          ))}
-                          {localizeNode(m.sender === "agent" && <>{currentUser.name} ·</>)}
+                          )}
+                          {m.sender === "agent" && <>{m.actorName || currentUser.name} ·</>}
                           {formatInboxTime(m.time, language)}
                           {m.status === 'sending' ? (
                             <span className="inline-flex items-center gap-1 text-slate-400"><Clock3 size={12} />{translateText("Sending…")}</span>
@@ -1948,38 +2125,61 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
             </div>
           </div>
 
-          {/* composer */}
+          {/* composer (pinned bottom, never overlaps messages) */}
           <MessagingWindowStatus conversation={active} demo={demoInbox} />
-          <div className="shrink-0 border-t border-slate-100 px-4 pb-3 pt-2 dark:border-white/[0.06]">
-            <div className="flex items-center gap-1" role="tablist" aria-label={translateText("Composer mode")}>
-              {localizeNode((
-                [
-                  ["reply", "Reply"],
-                  ["note", "Note"],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  id={`inbox-mode-${id}`}
-                  role="tab"
-                  aria-selected={mode === id}
-                  onClick={() => setMode(id)}
-                  className={`relative h-8 px-3 text-[12.5px] font-semibold transition ${
-                    mode === id
-                      ? id === "note"
-                        ? "text-amber-600 dark:text-amber-300"
-                        : "text-purple-700 dark:text-purple-300"
-                      : `${MUTED} hover:text-slate-800 dark:hover:text-slate-200`
-                  }`}
-                >
-                  {localizeNode(label)}
-                  {localizeNode(mode === id && (
-                    <span
-                      className={`absolute inset-x-2 bottom-0 h-[2px] rounded-full ${id === "note" ? "bg-amber-400" : "bg-[#7C3AED]"}`}
-                    />
-                  ))}
-                </button>
-              )))}
+          <div className="inbox-composer-wrap shrink-0 border-t border-slate-100 px-4 pt-2 dark:border-white/[0.06]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1" role="tablist" aria-label={translateText("Composer mode")}>
+                {localizeNode((
+                  [
+                    ["reply", "Reply"],
+                    ["note", "Note"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    id={`inbox-mode-${id}`}
+                    role="tab"
+                    aria-selected={mode === id}
+                    onClick={() => setMode(id)}
+                    className={`relative h-7 px-2.5 text-[12.5px] font-semibold transition ${
+                      mode === id
+                        ? id === "note"
+                          ? "text-amber-600 dark:text-amber-300"
+                          : "text-purple-700 dark:text-purple-300"
+                        : `${MUTED} hover:text-slate-800 dark:hover:text-slate-200`
+                    }`}
+                  >
+                    {localizeNode(label)}
+                    {localizeNode(mode === id && (
+                      <span
+                        className={`absolute inset-x-2 bottom-0 h-[2px] rounded-full ${id === "note" ? "bg-amber-400" : "bg-[#7C3AED]"}`}
+                      />
+                    ))}
+                  </button>
+                )))}
+              </div>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  mode === 'note'
+                    ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
+                    : activeHandlingMode === 'ai_handling'
+                      ? 'bg-purple-50 text-purple-700 dark:bg-purple-500/15 dark:text-purple-200'
+                      : activeHandlingMode === 'ai_paused'
+                        ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
+                        : 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+                }`}
+              >
+                {mode === 'note' ? (
+                  <><StickyNote size={11} />{isAr ? 'ملاحظة داخلية' : 'Internal note'}</>
+                ) : activeHandlingMode === 'ai_handling' ? (
+                  <><Sparkles size={11} />{isAr ? 'الـAI نشط · الرد اليدوي يستلم المحادثة' : 'AI active · Replying takes over'}</>
+                ) : activeHandlingMode === 'ai_paused' ? (
+                  <><PauseCircle size={11} />{isAr ? 'الـAI متوقف · الرد يستلم المحادثة' : 'AI paused · Replying takes over'}</>
+                ) : (
+                  <><UserRound size={11} />{isAr ? `الرد باسم ${currentUser.name || 'أنت'}` : `Replying as ${currentUser.name || 'You'}`}</>
+                )}
+              </span>
             </div>
 
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -2001,9 +2201,12 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                   id="inbox-templates"
                   onClick={() => setTemplatesOpen((v) => !v)}
                   aria-expanded={templatesOpen}
-                  className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-2.5 text-[12px] font-semibold text-slate-600 transition hover:border-purple-200 hover:bg-purple-50 hover:text-purple-700 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300"
+                  aria-label={translateText("Templates")}
+                  className="inbox-composer-btn flex h-8 items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-2.5 text-[12px] font-semibold text-slate-600 transition hover:border-purple-200 hover:bg-purple-50 hover:text-purple-700 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300"
                 >
-                  <LayoutTemplate size={14} />{translateText(" Templates")}</button>
+                  <LayoutTemplate size={14} />
+                  <span className="inbox-toolbar-label">{translateText("Templates")}</span>
+                </button>
                 <AnimatePresence>
                   {templatesOpen && (
                     <motion.div {...popIn} className={`${POPOVER} bottom-[calc(100%+6px)] start-0 w-72 max-w-[calc(100vw-32px)]`}>
@@ -2031,10 +2234,11 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                 id="inbox-ai-assist"
                 onClick={runAiAssist}
                 disabled={assistLoading}
-                className="flex h-8 items-center gap-1.5 rounded-lg border border-purple-100 bg-purple-50/70 px-2.5 text-[12px] font-semibold text-purple-700 transition hover:border-purple-200 hover:bg-purple-100 disabled:opacity-70 dark:border-purple-400/20 dark:bg-purple-500/10 dark:text-purple-200"
+                aria-label={translateText("AI Assist")}
+                className="inbox-composer-btn flex h-8 items-center gap-1.5 rounded-lg border border-purple-100 bg-purple-50/70 px-2.5 text-[12px] font-semibold text-purple-700 transition hover:border-purple-200 hover:bg-purple-100 disabled:opacity-70 dark:border-purple-400/20 dark:bg-purple-500/10 dark:text-purple-200"
               >
-                {localizeNode(assistLoading ? <LoaderCircle size={14} className="animate-spin" /> : <Sparkles size={14} />)}
-                {localizeNode(assistLoading ? "Writing…" : "AI Assist")}
+                {assistLoading ? <LoaderCircle size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                <span className="inbox-toolbar-label">{translateText(assistLoading ? "Writing…" : "AI Assist")}</span>
               </button>
               <button
                 type="button"
@@ -2045,31 +2249,21 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
                     setReplyButtons([{ id: 'btn_1', title: '', kind: 'reply', url: null }]);
                   }
                 }}
-                className={`flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-semibold transition ${
+                aria-label={isAr ? 'أزرار تفاعلية' : translateText('Buttons')}
+                className={`inbox-composer-btn flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-semibold transition ${
                   buttonsEditorOpen || replyButtons.some((b) => b.title.trim())
                     ? 'border-purple-300 bg-purple-100/80 text-purple-800 dark:border-purple-400/40 dark:bg-purple-500/25 dark:text-purple-100'
                     : 'border-slate-200/80 bg-white text-slate-600 hover:border-purple-200 hover:bg-purple-50 hover:text-purple-700 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300'
                 }`}
               >
                 <MousePointerClick size={13.5} />
-                <span>{isAr ? 'أزرار تفاعلية' : translateText('Buttons')}</span>
+                <span className="inbox-toolbar-label">{isAr ? 'أزرار تفاعلية' : translateText('Buttons')}</span>
                 {replyButtons.filter((b) => b.title.trim()).length > 0 && (
                   <span className="rounded-full bg-[#7C3AED] px-1.5 text-[10px] font-bold text-white">
                     {replyButtons.filter((b) => b.title.trim()).length}
                   </span>
                 )}
               </button>
-              <div className="ms-auto flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => navigate("/dashboard/follow-up")}
-                  className={`hidden sm:flex items-center gap-1 text-[11.5px] font-medium transition hover:text-purple-600 ${MUTED}`}
-                >
-                  <span className={`h-1.5 w-1.5 rounded-full ${aiReplying ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                  {localizeNode(!workspaceAiLive ? "AI paused workspace-wide" : aiReplying ? "AI will reply automatically" : "AI auto-reply off")}
-                  <ChevronRight size={13} className="rtl:rotate-180" />
-                </button>
-              </div>
             </div>
 
             {buttonsEditorOpen && mode === 'reply' && (
@@ -2298,13 +2492,31 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
           </div>
         </section>
 
-        {/* ---------- Column 3: CRM + AI context ---------- */}
-        <aside className="inbox-scroll inbox-col-details hidden min-h-0 w-[296px] shrink-0 flex-col gap-2 overflow-y-auto min-[1200px]:flex 2xl:w-[324px]" aria-label={translateText("Lead details")}>
-          <div className={`${CARD} flex shrink-0 items-center gap-2 px-3 py-2 md:hidden`}>
-            <button type="button" onClick={() => setMobileInboxPane("thread")} aria-label={language === "ar" ? "العودة للمحادثة" : translateText("Back to chat")} className={`${ICON_BTN} h-8 w-8`}>
+        {/* Tablet drawer backdrop */}
+        {tabletDetailsOpen && (
+          <div
+            className="fixed inset-0 z-[60] hidden bg-slate-900/40 min-[901px]:block min-[1200px]:hidden"
+            onClick={() => setTabletDetailsOpen(false)}
+            aria-hidden="true"
+          />
+        )}
+
+        {/* ---------- Column 3: CRM Details + Conversation Handling + Recent Activity ---------- */}
+        <aside className="inbox-scroll inbox-col-details hidden min-h-0 w-[296px] shrink-0 flex-col gap-2.5 overflow-y-auto min-[1200px]:flex 2xl:w-[324px]" aria-label={isAr ? "بيانات العميل والتحكم" : translateText("Lead details")}>
+          <div className={`${CARD} flex shrink-0 items-center gap-2 px-3 py-2 min-[1200px]:hidden`}>
+            <button
+              type="button"
+              id="inbox-details-back"
+              onClick={() => {
+                setMobileInboxPane("thread");
+                setTabletDetailsOpen(false);
+              }}
+              aria-label={isAr ? "العودة للمحادثة" : translateText("Back to chat")}
+              className={`${ICON_BTN} h-8 w-8`}
+            >
               <ArrowLeft size={15} className="rtl:rotate-180" />
             </button>
-            <b className={`text-[13px] font-bold ${HEADING}`}>{language === "ar" ? "تفاصيل العميل" : translateText("Lead Details")}</b>
+            <b className={`text-[13px] font-bold ${HEADING}`}>{isAr ? "بيانات العميل والتحكم" : translateText("Lead Details")}</b>
           </div>
           {/* contact summary */}
           <div className={`${CARD} shrink-0 p-2.5`}>
@@ -2399,13 +2611,10 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
             })()}
           </div>
 
-          {/* labels and fields that automations read (fires "Conversation updated" flows) */}
-          {!localDemoEnabled && <ConversationFields conversationId={active.id} cardClass={CARD} />}
-
-          {/* lead details */}
+          {/* CRM Details */}
           <div className={`${CARD} shrink-0 p-2.5`}>
             <div className="mb-2 flex items-center justify-between gap-1.5">
-              <h3 className={`truncate text-[12.5px] font-bold ${HEADING}`}>{translateText("Lead Details")}</h3>
+              <h3 className={`truncate text-[12.5px] font-bold ${HEADING}`}>{isAr ? "بيانات العميل والـCRM" : translateText("CRM Details")}</h3>
               <div className="flex shrink-0 items-center gap-1">
                 <button
                   id="inbox-open-crm"
@@ -2556,97 +2765,178 @@ export const Inbox: React.FC<Props> = ({ aiMode, setAiMode, setSent }) => {
             </dl>
           </div>
 
-          {/* AI follow-up & single conversation takeover action */}
-          <div className={`${CARD} shrink-0 p-2.5`}>
-            <div className="flex items-center gap-1.5">
-              <h3 className={`text-[12.5px] font-bold ${HEADING}`}>{translateText("AI Follow-Up")}</h3>
-              <span
-                className={`rounded-md border px-1.5 py-[1px] text-[10px] font-semibold ${
-                  aiReplying
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300"
-                    : "border-slate-200 bg-slate-50 text-slate-500 dark:border-white/10 dark:bg-white/10 dark:text-slate-400"
-                }`}
-              >
-                {localizeNode(aiReplying ? "Active" : "Paused")}
+          {/* Conversation Handling (3-state per-conversation control matching mockup) */}
+          <div className={`${CARD} shrink-0 p-3`}>
+            <div className="flex items-start gap-2.5">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-purple-50 text-[#7C3AED] dark:bg-purple-500/15 dark:text-purple-300">
+                <Layers size={16} />
               </span>
-              <button
-                type="button"
-                onClick={() => navigate("/dashboard/follow-up")}
-                className="ms-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-purple-600 transition hover:bg-purple-50 dark:text-purple-300 dark:hover:bg-purple-500/10"
-              >
-                <SlidersHorizontal size={12} />
-                <span>{translateText("Customize workflow")}</span>
-              </button>
+              <div className="min-w-0">
+                <h3 className={`text-[13px] font-bold leading-tight ${HEADING}`}>
+                  {isAr ? 'التحكم في المحادثة' : 'Conversation Handling'}
+                </h3>
+                <p className={`mt-0.5 text-[11px] ${MUTED}`}>
+                  {isAr ? 'تحكم في من يرد على هذه المحادثة.' : 'Control who replies to this conversation.'}
+                </p>
+              </div>
             </div>
-            {!demoInbox && (
-              <p className={`mt-1 text-[10.5px] ${MUTED}`}>
-                {isAr
-                  ? `قاعدة المعرفة: ${readyKnowledgeCount} مصدر جاهز · ${channelMeta[active.channel].label}`
-                  : `Knowledge Base: ${readyKnowledgeCount} ready ${readyKnowledgeCount === 1 ? 'source' : 'sources'} · ${channelMeta[active.channel].label}`}
-              </p>
-            )}
-            <ul className={`mt-2 space-y-1 transition-opacity ${aiReplying ? "" : "opacity-55"}`}>
-              {localizeNode(followUpRuleLabels.map((label, index) => {
-                const on = active.followUpRules[index];
-                return (
-                  <li key={label}>
-                    <button
-                      type="button"
-                      disabled={!aiReplying}
-                      onClick={() =>
-                        updateActive((c) => ({
-                          followUpRules: c.followUpRules.map((r, i) => (i === index ? !r : r)),
-                        }))
-                      }
-                      className="flex w-full items-center gap-2 text-start text-[11.5px] text-slate-600 transition hover:text-slate-900 disabled:cursor-not-allowed dark:text-slate-300"
-                    >
-                      {localizeNode(on ? (
-                        <CircleCheck size={13.5} className="shrink-0 text-emerald-500" />
-                      ) : (
-                        <Circle size={13.5} className="shrink-0 text-slate-300 dark:text-slate-600" />
-                      ))}
-                      <span className="truncate">{localizeNode(label)}</span>
-                    </button>
-                  </li>
-                );
-              }))}
-            </ul>
-            <button
-              id="inbox-take-over"
-              type="button"
-              onClick={() => void toggleTakeover()}
-              className="mt-2.5 flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-[#7C3AED] px-3 text-[12.5px] font-semibold text-white shadow-sm transition hover:bg-[#6D28D9] active:scale-[0.99]"
+
+            <div
+              className={`mt-3 flex items-start gap-2.5 rounded-xl border p-2.5 ${
+                activeHandlingMode === 'ai_handling'
+                  ? 'border-emerald-200/80 bg-emerald-50/75 text-emerald-950 dark:border-emerald-400/25 dark:bg-emerald-500/12 dark:text-emerald-100'
+                  : activeHandlingMode === 'human_handling'
+                    ? 'border-purple-200/80 bg-purple-50/75 text-purple-950 dark:border-purple-400/25 dark:bg-purple-500/15 dark:text-purple-100'
+                    : 'border-amber-200/80 bg-amber-50/75 text-amber-950 dark:border-amber-400/25 dark:bg-amber-500/12 dark:text-amber-100'
+              }`}
             >
-              {localizeNode(active.takenOver || !active.aiAutoReply ? <Bot size={15} /> : <UserRound size={15} />)}
-              {localizeNode(active.takenOver || !active.aiAutoReply ? "Hand back to AI" : "Take over conversation")}
-            </button>
+              <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${handlingDotClass(activeHandlingMode)}`} />
+              <div className="min-w-0">
+                <b className="block text-[12px] font-bold leading-tight">
+                  {activeHandlingMode === 'ai_handling'
+                    ? (isAr ? 'الـAI يدير هذه المحادثة' : 'AI is handling this conversation')
+                    : activeHandlingMode === 'human_handling'
+                      ? active.handledByName && active.handledByName.toLowerCase() !== (currentUser.name || '').toLowerCase()
+                        ? (isAr ? `${active.handledByName} يدير هذه المحادثة` : `${active.handledByName} is handling this conversation`)
+                        : (isAr ? 'أنت تدير هذه المحادثة' : 'You are handling this conversation')
+                      : (isAr ? 'الـAI متوقف مؤقتاً' : 'AI is paused for this conversation')}
+                </b>
+                <span className="mt-0.5 block text-[11px] opacity-80">
+                  {activeHandlingMode === 'ai_handling'
+                    ? (isAr ? `${aiName} يرد تلقائياً.` : `${aiName} is replying automatically.`)
+                    : activeHandlingMode === 'human_handling'
+                      ? (isAr ? 'الـAI متوقف لمنع تعارض الردود.' : 'AI is stopped to avoid overlapping replies.')
+                      : (isAr ? 'لن يرد الـAI حتى تعيد التفعيل.' : 'AI will stay quiet until resumed.')}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-2.5 flex flex-col gap-1.5">
+              {activeHandlingMode === 'ai_handling' && (
+                <>
+                  <button
+                    id="inbox-take-over"
+                    type="button"
+                    disabled={handlingBusy}
+                    onClick={() => void setHandlingMode('human_handling')}
+                    className="flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-[#7C3AED] px-3 text-[12.5px] font-semibold text-white shadow-sm transition hover:bg-[#6D28D9] active:scale-[0.99] disabled:opacity-60"
+                  >
+                    <Users size={15} />
+                    <span>{isAr ? 'استلام المحادثة' : 'Take over'}</span>
+                  </button>
+                  <button
+                    id="inbox-pause-ai"
+                    type="button"
+                    disabled={handlingBusy}
+                    onClick={() => void setHandlingMode('ai_paused')}
+                    className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[11.5px] font-semibold text-slate-600 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-60 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300"
+                  >
+                    <PauseCircle size={13.5} />
+                    <span>{isAr ? 'إيقاف الـAI مؤقتاً' : 'Pause AI'}</span>
+                  </button>
+                </>
+              )}
+              {activeHandlingMode === 'human_handling' && (
+                <>
+                  <button
+                    id="inbox-take-over"
+                    type="button"
+                    disabled={handlingBusy}
+                    onClick={() => void setHandlingMode('ai_handling')}
+                    className="flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-[#7C3AED] px-3 text-[12.5px] font-semibold text-white shadow-sm transition hover:bg-[#6D28D9] active:scale-[0.99] disabled:opacity-60"
+                  >
+                    <Sparkles size={15} />
+                    <span>{isAr ? 'إعادة للـAI' : 'Hand back to AI'}</span>
+                  </button>
+                  <button
+                    id="inbox-pause-ai"
+                    type="button"
+                    disabled={handlingBusy}
+                    onClick={() => void setHandlingMode('ai_paused')}
+                    className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[11.5px] font-semibold text-slate-600 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-60 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300"
+                  >
+                    <PauseCircle size={13.5} />
+                    <span>{isAr ? 'إيقاف الـAI مؤقتاً' : 'Pause AI'}</span>
+                  </button>
+                </>
+              )}
+              {activeHandlingMode === 'ai_paused' && (
+                <>
+                  <button
+                    id="inbox-take-over"
+                    type="button"
+                    disabled={handlingBusy}
+                    onClick={() => void setHandlingMode('human_handling')}
+                    className="flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-[#7C3AED] px-3 text-[12.5px] font-semibold text-white shadow-sm transition hover:bg-[#6D28D9] active:scale-[0.99] disabled:opacity-60"
+                  >
+                    <Users size={15} />
+                    <span>{isAr ? 'استلام المحادثة' : 'Take over'}</span>
+                  </button>
+                  <button
+                    id="inbox-resume-ai"
+                    type="button"
+                    disabled={handlingBusy}
+                    onClick={() => void setHandlingMode('ai_handling')}
+                    className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 text-[11.5px] font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-60 dark:border-emerald-400/25 dark:bg-emerald-500/12 dark:text-emerald-200"
+                  >
+                    <Sparkles size={13.5} />
+                    <span>{isAr ? 'إعادة للـAI' : 'Hand back to AI'}</span>
+                  </button>
+                </>
+              )}
+            </div>
           </div>
 
-          {/* recent activity */}
-          <div className={`${CARD} flex min-h-[120px] flex-1 flex-col p-2.5`}>
-            <div className="mb-1.5 flex shrink-0 items-center justify-between">
-              <h3 className={`text-[12.5px] font-bold ${HEADING}`}>{translateText("Recent Activity")}</h3>
+          {/* Recent Activity (real server handling audit trail + local CRM events) */}
+          <div className={`${CARD} flex min-h-[130px] flex-1 flex-col p-3`}>
+            <div className="mb-2 flex shrink-0 items-center justify-between">
+              <h3 className={`text-[12.5px] font-bold ${HEADING}`}>{isAr ? 'النشاط الأخير' : translateText("Recent Activity")}</h3>
               <button
                 id="inbox-activity-view-all"
                 onClick={() => navigate("/dashboard/activity")}
                 className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-purple-600 transition hover:gap-1 hover:text-purple-700 dark:text-purple-300"
-              >{translateText("View all ")}<ArrowRight size={11.5} strokeWidth={2.5} className="rtl:rotate-180" />
+              >
+                {isAr ? 'عرض الكل' : translateText("View all ")}
+                <ArrowRight size={11.5} strokeWidth={2.5} className="rtl:rotate-180" />
               </button>
             </div>
-            <ol className="inbox-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto">
-              {localizeNode(active.activity.map((item) => {
-                const style = activityStyle[item.kind];
-                const Icon = style.icon;
-                return (
-                  <li key={item.id} className="flex items-center gap-2">
-                    <span className={`grid h-[20px] w-[20px] shrink-0 place-items-center rounded-full ${style.className}`}>
-                      <Icon size={11} strokeWidth={2.4} />
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-[11.5px] text-slate-700 dark:text-slate-200">{localizeNode(item.text)}</span>
-                    <time className={`shrink-0 text-[10.5px] ${SUBTLE}`}>{localizeNode(item.time)}</time>
-                  </li>
-                );
-              }))}
+            <ol className="inbox-scroll min-h-0 flex-1 space-y-2 overflow-y-auto">
+              {(() => {
+                const handlingItems: Activity[] = (active.handlingHistory || []).map(ev => ({
+                  id: `hh-${ev.id}`,
+                  kind:
+                    ev.action === 'ai_paused'
+                      ? 'pause'
+                      : ev.action === 'taken_over' || ev.action === 'handed_back' || ev.action === 'ai_handoff'
+                        ? 'handoff'
+                        : 'ai',
+                  text: formatHandlingEventLabel(ev, currentUser.name, currentUser.id, isAr),
+                  time: ev.created_at,
+                }));
+                const combined = [...handlingItems, ...(active.activity || [])];
+                if (!combined.length) {
+                  return (
+                    <li className={`py-4 text-center text-[11.5px] ${MUTED}`}>
+                      {isAr ? 'لا يوجد نشاط مسجّل بعد.' : 'No handling activity recorded yet.'}
+                    </li>
+                  );
+                }
+                return combined.map((item) => {
+                  const style = activityStyle[item.kind] ?? activityStyle.ai;
+                  const Icon = style.icon;
+                  return (
+                    <li key={item.id} className="flex items-start gap-2">
+                      <span className={`mt-0.5 grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full ${style.className}`}>
+                        <Icon size={11.5} strokeWidth={2.4} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <span className="block truncate text-[11.5px] font-medium text-slate-700 dark:text-slate-200">{item.text}</span>
+                      </div>
+                      <time className={`shrink-0 whitespace-nowrap text-[10.5px] tabular-nums ${SUBTLE}`}>{formatInboxTime(item.time, language)}</time>
+                    </li>
+                  );
+                });
+              })()}
             </ol>
           </div>
         </aside>

@@ -37,7 +37,7 @@ try {
   const cover = () => visitor.locator('.slv-cover[data-solid=true]');
   await step('a call can be answered without a camera, and the camera never turns on', async () => {
     rep = await open(`${dashboard}?as=sara`);
-    await rep.getByRole('button', { name: 'Start taking calls' }).click();
+    await rep.getByRole('radio', { name: 'Available', exact: true }).click();
     await rep.getByText('Available: 1').waitFor();
     await watchDevices(rep);
     slug = (await desk.get()).data().slug;

@@ -1,5 +1,6 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { ArrowRight, Check, Loader2 } from 'lucide-react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { Check, Loader2 } from 'lucide-react';
+import { BookingInPage } from './BookingFrame';
 import { useCopy } from './copy';
 import { Icon3D } from './Icon3D';
 import { readDevice } from './device';
@@ -27,12 +28,13 @@ export function ContactFields({ value, onChange, required }: { value: Visitor; o
 
 /** What a visitor can do when nobody can take the call, in the order the account chose. */
 export function LiveOptions({ desk, call }: { desk: PublicDesk; call: SavedCall | null }) {
-  const { t } = useCopy();
+  const { t } = useCopy(), /** Chosen once they have picked a time, because everybody sees the calendar. */ counted = useRef(false);
   const one = (option: DeskFallback) => {
     if (option.kind === 'booking') return (
-      <a key="booking" className="slv-card slv-book" href={`/book/${encodeURIComponent(option.slug)}`} onClick={() => countChoice(desk.id, 'booking', call)}>
-        <Icon3D name="calendar" size={38} /><span><b>{t('Pick a time', 'اختر موعدًا')}</b><small>{t('Book a call for when it suits you.', 'احجز مكالمة في الوقت المناسب لك.')}</small></span><ArrowRight size={18} className="slv-flip" />
-      </a>
+      <section key="booking" className="slv-card slv-book" aria-label={t('Pick a time', 'اختر موعدًا')}>
+        <header><Icon3D name="calendar" size={38} /><span><b>{t('Pick a time', 'اختر موعدًا')}</b><small>{t('Book a call for when it suits you.', 'احجز مكالمة في الوقت المناسب لك.')}</small></span></header>
+        <BookingInPage slug={option.slug} onNews={({ step }) => { if (step === 'form' && !counted.current) { counted.current = true; countChoice(desk.id, 'booking', call); } }} />
+      </section>
     );
     if (option.kind === 'video') return (
       <div key="video" className="slv-card" onClickCapture={() => countChoice(desk.id, 'video', call)}><b>{t('Watch how it works', 'شاهد كيف يعمل')}</b><VideoPlayer url={option.url} title={desk.name} /></div>

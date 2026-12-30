@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useRef, useState, type PointerEvent } from 'react';
+import { Fragment, memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AnimatePresence, motion, MotionConfig, useInView, useMotionValue, useReducedMotion, useSpring, useTransform,
+  AnimatePresence, motion, useInView, useMotionValue, useReducedMotion, useSpring, useTransform,
 } from 'framer-motion';
 import {
   ArrowRight, BarChart3, Bot, CalendarDays, CircleDollarSign, FileText, Filter, LayoutDashboard, Mail,
@@ -11,7 +11,7 @@ import { MetaInfinityMark, SocialIconTile } from '../components/BrandMarks';
 import type { OfficialLandingCopy } from '../locales';
 import roomPhoto from '../assets/meta-ad-room.jpg';
 import prospectPhoto from '../../../assets/inbox/sarah.jpg';
-import { ease, spring, viewport } from './commerceMotion';
+import { ease, revealStagger, revealTransition, spring, useDesktopFinePointer, useGuaranteedReveal, useTiltPointer } from './commerceMotion';
 
 type Copy = OfficialLandingCopy['marketing'];
 type Module = Copy['features'][number]['module'];
@@ -26,10 +26,10 @@ const targets = {
   agent: 'laptop', ads: 'ads', minichat: 'chat', inbox: 'chat', email: 'flow',
   automation: 'flow', social: 'dock', funnels: 'laptop', analytics: 'laptop',
 } as const;
-const stagger = { show: { transition: { staggerChildren: 0.05 } } };
+const stagger = { show: revealStagger };
 const reveal = {
   hidden: { opacity: 0, y: 15 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.5, ease } },
+  show: { opacity: 1, y: 0, transition: revealTransition },
 };
 const tilt = { stiffness: 120, damping: 18 };
 const lines = [
@@ -47,7 +47,7 @@ function useWave(playing: boolean, count: number, interval: number) {
   return step;
 }
 
-function Trend({ playing }: { playing: boolean }) {
+function Trend({ playing, revealed }: { playing: boolean; revealed: boolean }) {
   const reduced = useReducedMotion();
   return (
     <svg className="olp-mkt-trend" viewBox="0 0 366 120" preserveAspectRatio="none" aria-hidden>
@@ -62,11 +62,11 @@ function Trend({ playing }: { playing: boolean }) {
               </linearGradient>
             </defs>
             <motion.path d={line + ' L360 120 H0 Z'} fill={'url(#' + id + ')'}
-              initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} viewport={viewport}
-              transition={{ duration: 0.7, delay: reduced ? 0 : 0.5 }} />
+              initial={{ opacity: 0 }} animate={revealed ? { opacity: 1 } : { opacity: 0 }}
+              transition={{ duration: 0.7, delay: reduced ? 0 : 0.35 }} />
             <motion.path d={line} fill="none" stroke={color} strokeWidth={i ? 2.6 : 1.4} strokeLinecap="round"
-              initial={{ pathLength: reduced ? 1 : 0 }} whileInView={{ pathLength: 1 }} viewport={viewport}
-              transition={{ duration: 1.3, ease, delay: i * 0.18 }} />
+              initial={{ pathLength: reduced ? 1 : 0 }} animate={{ pathLength: revealed || reduced ? 1 : 0 }}
+              transition={{ duration: 1.2, ease, delay: i * 0.16 }} />
           </g>
         );
       })}
@@ -88,7 +88,7 @@ function Chat({ copy, playing }: { copy: Copy; playing: boolean }) {
     <>
       <b><MessageCircleMore size={19} aria-hidden />{copy.autoReplyTitle}</b>
       <span className="olp-chat-row">
-        <img src={prospectPhoto} width={36} height={36} loading="lazy" alt="" />
+        <img src={prospectPhoto} width={36} height={36} loading="lazy" decoding="async" alt="" />
         <span>{copy.autoReplyUser}</span>
       </span>
       <span className="olp-chat-row">
@@ -114,16 +114,11 @@ function MarketingStage({ copy, rtl, active, pick }: {
   copy: Copy; rtl: boolean; active: Module | null; pick: (key: Module) => void;
 }) {
   const stage = useRef<HTMLDivElement>(null);
+  const tiltRef = useRef<HTMLDivElement>(null);
   const visible = useInView(stage);
+  const revealed = useGuaranteedReveal(stage);
   const reduced = useReducedMotion();
-  const [desktop, setDesktop] = useState(false);
-  useEffect(() => {
-    const media = window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse))');
-    const sync = () => setDesktop(media.matches);
-    sync();
-    media.addEventListener('change', sync);
-    return () => media.removeEventListener('change', sync);
-  }, []);
+  const desktop = useDesktopFinePointer();
   const depth = desktop && !reduced;
   const playing = visible && !reduced;
   const float = depth && visible;
@@ -132,13 +127,20 @@ function MarketingStage({ copy, rtl, active, pick }: {
   const base = rtl ? 9 : -9;
   const rotateX = useTransform(useSpring(my, tilt), [-1, 1], [7, -1]);
   const rotateY = useTransform(useSpring(mx, tilt), [-1, 1], [base - 4, base + 4]);
-  function move(event: PointerEvent<HTMLDivElement>) {
-    if (!depth || event.pointerType === 'touch') return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    mx.set(2 * (event.clientX - bounds.left) / bounds.width - 1);
-    my.set(2 * (event.clientY - bounds.top) / bounds.height - 1);
-  }
-  function reset() { mx.set(0); my.set(0); }
+  const handleMove = useCallback((nx: number, ny: number) => {
+    mx.set(nx);
+    my.set(ny);
+  }, [mx, my]);
+  const reset = useCallback(() => {
+    mx.set(0);
+    my.set(0);
+  }, [mx, my]);
+  const pointerHandlers = useTiltPointer({
+    enabled: depth && visible,
+    targetRef: tiltRef,
+    onMove: handleMove,
+    onReset: reset,
+  });
   const flow = useWave(playing, steps.length, 1450);
   const target = active && targets[active];
   const sideActive = active ?? 'agent';
@@ -152,9 +154,9 @@ function MarketingStage({ copy, rtl, active, pick }: {
   const loop = { duration: 4.8, repeat: playing ? Infinity : 0, ease };
 
   return (
-    <div ref={stage} className="olp-mkt-stage" onPointerMove={move} onPointerLeave={reset} onPointerCancel={reset}>
-      <motion.div className="olp-mkt-tilt" data-depth={depth} style={{ rotateX: depth ? rotateX : 0, rotateY: depth ? rotateY : 0 }}
-        variants={stagger} initial="hidden" whileInView="show" viewport={viewport}>
+    <div ref={stage} className="olp-mkt-stage" {...pointerHandlers}>
+      <motion.div ref={tiltRef} className="olp-mkt-tilt" data-depth={depth} style={{ rotateX: depth ? rotateX : 0, rotateY: depth ? rotateY : 0 }}
+        variants={stagger} initial="hidden" animate={revealed ? 'show' : 'hidden'}>
         <i className="olp-mkt-halo" aria-hidden />
         <i className="olp-mkt-shadow" aria-hidden />
         <motion.div className="olp-laptop" style={{ z: 0 }} variants={reveal}>
@@ -178,7 +180,7 @@ function MarketingStage({ copy, rtl, active, pick }: {
                   <small>{kpi.label}</small><strong dir="ltr">{kpi.value}</strong><em dir="ltr">↑ {kpi.delta}</em>
                 </span>)}
               </span>
-              <Trend playing={playing} />
+              <Trend playing={playing} revealed={revealed} />
             </button>
           </div>
           <div className="olp-laptop-base" aria-hidden />
@@ -253,10 +255,11 @@ function MarketingStage({ copy, rtl, active, pick }: {
 function Pipeline({ copy }: { copy: Copy }) {
   const ref = useRef<HTMLDivElement>(null);
   const visible = useInView(ref);
+  const revealed = useGuaranteedReveal(ref);
   const reduced = useReducedMotion();
   const wave = useWave(visible && !reduced, pipeline.length, 1400);
   return (
-    <motion.div ref={ref} className="olp-pipeline-strip" variants={reveal} initial="hidden" whileInView="show" viewport={viewport}>
+    <motion.div ref={ref} className="olp-pipeline-strip" variants={reveal} initial="hidden" animate={revealed ? 'show' : 'hidden'}>
       <div><b>{copy.pipelineTitle}</b><p>{copy.pipelineSubtitle}</p></div>
       <div className="olp-pipeline-steps">
         {copy.pipelineSteps.map((step, i) => {
@@ -276,38 +279,38 @@ function Pipeline({ copy }: { copy: Copy }) {
   );
 }
 
-export function MarketingSuiteSection({ copy, rtl }: { copy: Copy; rtl: boolean }) {
+export const MarketingSuiteSection = memo(function MarketingSuiteSection({ copy, rtl }: { copy: Copy; rtl: boolean }) {
   const [active, setActive] = useState<Module | null>(null);
+  const editorialRef = useRef<HTMLDivElement>(null);
+  const revealed = useGuaranteedReveal(editorialRef);
   return (
-    <MotionConfig reducedMotion="user">
-      <section className="olp-band" id="marketing" aria-labelledby="olp-marketing-title">
-        <div className="lp-container">
-          <div className="olp-mkt-grid">
-            <motion.div variants={stagger} initial="hidden" whileInView="show" viewport={viewport}>
-              <motion.span variants={reveal} className="olp-eyebrow"><Megaphone size={15} aria-hidden />{copy.badge}</motion.span>
-              <motion.h2 variants={reveal} className="olp-h2" id="olp-marketing-title">
-                {copy.titleA}<span>{copy.titleHighlight}</span>
-              </motion.h2>
-              <motion.p variants={reveal} className="olp-lead">{copy.subtitle}</motion.p>
-              <motion.div variants={stagger} className="olp-mkt-cards">
-                {copy.features.map((feature, i) => {
-                  const Icon = features[i];
-                  const selected = feature.module === active;
-                  const pick = () => setActive(feature.module);
-                  return <motion.button key={feature.id} type="button" aria-pressed={selected} variants={reveal}
-                    onMouseEnter={pick} onClick={pick} onFocus={pick} whileHover={{ y: -3 }}>
-                    {selected && <motion.i layoutId="olp-mkt-active" transition={spring} aria-hidden />}
-                    <Icon size={25} strokeWidth={2.3} fill="currentColor" fillOpacity={0.1} aria-hidden />
-                    <span><b>{feature.title}{feature.badge && <em>{feature.badge}</em>}</b>{feature.text}</span>
-                  </motion.button>;
-                })}
-              </motion.div>
+    <section className="olp-band" id="marketing" aria-labelledby="olp-marketing-title">
+      <div className="lp-container">
+        <div className="olp-mkt-grid">
+          <motion.div ref={editorialRef} variants={stagger} initial="hidden" animate={revealed ? 'show' : 'hidden'}>
+            <motion.span variants={reveal} className="olp-eyebrow"><Megaphone size={15} aria-hidden />{copy.badge}</motion.span>
+            <motion.h2 variants={reveal} className="olp-h2" id="olp-marketing-title">
+              {copy.titleA}<span>{copy.titleHighlight}</span>
+            </motion.h2>
+            <motion.p variants={reveal} className="olp-lead">{copy.subtitle}</motion.p>
+            <motion.div variants={stagger} className="olp-mkt-cards">
+              {copy.features.map((feature, i) => {
+                const Icon = features[i];
+                const selected = feature.module === active;
+                const pick = () => setActive(feature.module);
+                return <motion.button key={feature.id} type="button" aria-pressed={selected} variants={reveal}
+                  onMouseEnter={pick} onClick={pick} onFocus={pick} whileHover={{ y: -3 }}>
+                  {selected && <motion.i layoutId="olp-mkt-active" transition={spring} aria-hidden />}
+                  <Icon size={25} strokeWidth={2.3} fill="currentColor" fillOpacity={0.1} aria-hidden />
+                  <span><b>{feature.title}{feature.badge && <em>{feature.badge}</em>}</b>{feature.text}</span>
+                </motion.button>;
+              })}
             </motion.div>
-            <MarketingStage copy={copy} active={active} pick={setActive} rtl={rtl} />
-          </div>
-          <Pipeline copy={copy} />
+          </motion.div>
+          <MarketingStage copy={copy} active={active} pick={setActive} rtl={rtl} />
         </div>
-      </section>
-    </MotionConfig>
+        <Pipeline copy={copy} />
+      </div>
+    </section>
   );
-}
+});

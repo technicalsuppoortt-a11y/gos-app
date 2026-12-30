@@ -10,6 +10,16 @@ export function text(value, max, reason) {
   return value.trim();
 }
 
+/** A full address that starts with https, or nothing. */
+export function webAddress(value, reason) {
+  const clean = text(value, 2000, reason);
+  if (!clean) return '';
+  let url;
+  try { url = new URL(clean); } catch { throw refuse('invalid-argument', reason, 'Enter a full address that starts with https.'); }
+  if (url.protocol !== 'https:' || url.username || url.password) throw refuse('invalid-argument', reason, 'Enter a full address that starts with https.');
+  return url.href;
+}
+
 /** A ready template leaves "[✎ price]" where the account's own words belong. Until they are filled in, nobody can show the item. The pages have the same rule (desk.ts). */
 const isOpen = value => Boolean(value?.includes('[✎'));
 export const isFinished = item => ![item.title, item.body, item.price, item.button, ...(item.lines ?? []).flatMap(line => [line.label, line.value])].some(isOpen);

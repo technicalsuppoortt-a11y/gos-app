@@ -1,5 +1,6 @@
-import React from 'react';
+import { useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { ease, useGuaranteedReveal } from '../sections/commerceMotion';
 
 export function MetaInfinityMark({ size = 18 }: { size?: number }) {
   return (
@@ -100,6 +101,8 @@ export function PaymentBrandStrip({
   personalTitle: string;
   personalDesc: string;
 }) {
+  const stripRef = useRef<HTMLDivElement>(null);
+  const revealed = useGuaranteedReveal(stripRef);
   const highlight = (id: typeof active) => (
     <AnimatePresence>
       {active === id && (
@@ -109,8 +112,9 @@ export function PaymentBrandStrip({
     </AnimatePresence>
   );
   return (
-    <motion.div className="olp-pay-strip" initial={{ opacity: 0, y: 15 }} whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 'some' }} transition={{ duration: 0.5, delay: 0.38, ease: [0.22, 1, 0.36, 1] }}>
+    <motion.div ref={stripRef} className="olp-pay-strip" initial={{ opacity: 0, y: 15 }}
+      animate={revealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 15 }}
+      transition={{ duration: 0.45, delay: 0.12, ease }}>
       <div className="olp-pay-strip__group">
         {highlight('global')}
         <span className="olp-pay-strip__label">

@@ -185,8 +185,8 @@
   top: 0;
   z-index: 60;
   background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: saturate(185%) blur(18px);
-  -webkit-backdrop-filter: saturate(185%) blur(18px);
+  backdrop-filter: saturate(150%) blur(12px);
+  -webkit-backdrop-filter: saturate(150%) blur(12px);
   border-bottom: 1px solid rgba(15, 23, 42, 0.06);
   transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
@@ -923,7 +923,7 @@
 :is(.olp #funnels-booking, .olp #payments) {
   --fb-accent: #7123cc;
   --fb-gradient: linear-gradient(118deg, #9324e8, #6815d0 68%, #6319c9);
-  --fb-glass: rgb(255 255 255 / 76%);
+  --fb-glass: rgb(255 255 255 / 88%);
   --fb-rim: rgb(255 255 255 / 90%);
   --fb-shadow: 0 18px 38px -16px rgb(100 39 195 / 34%), 0 5px 14px -8px rgb(95 32 167 / 15%);
   overflow: clip;
@@ -932,7 +932,7 @@
 }
 :is(.dark, [data-theme='dark']) :is(.olp #funnels-booking, .olp #payments) {
   --fb-accent: #c4a0ff;
-  --fb-glass: rgb(30 29 62 / 65%);
+  --fb-glass: rgb(28 26 56 / 84%);
   --fb-rim: rgb(255 255 255 / 13%);
   --fb-shadow: 0 18px 44px -14px rgb(4 2 22 / 70%), 0 4px 22px -10px #783dd563;
 }
@@ -1050,7 +1050,6 @@
     border-radius: 3.5cqw;
     border: 1px solid var(--fb-rim);
     box-shadow: 0 24px 64px -20px #6d28d947, 0 9px 18px -12px #7b35e252, inset 0 -3px 3px #9660d810;
-    backdrop-filter: blur(5px);
     transform: perspective(1050px) rotateX(8deg) rotateY(-2deg) rotateZ(0.7deg);
     transform-origin: 50% 60%;
   }
@@ -2118,7 +2117,6 @@
       object-fit: cover;
       object-position: top;
     }
-    & .ai-shimmer { filter: drop-shadow(0 0 9px #dbadff); }
     & .ai-neural {
       position: absolute;
       top: 38.7%;
@@ -2146,9 +2144,8 @@
     color: white;
     font-size: clamp(9px, 1.34cqw, 15px);
     font-weight: 650;
-    background: #16112ecf;
+    background: rgba(20, 15, 42, 0.88);
     border: 1px solid #ffffff1c;
-    backdrop-filter: blur(10px);
     padding: .76cqw 1.15cqw;
     border-radius: 100px;
   }
@@ -2228,7 +2225,7 @@
     stroke-linecap: round;
     stroke-linejoin: round;
     fill: none;
-    filter: drop-shadow(0 0 1px white) drop-shadow(0 3px 5px #961aff59);
+    filter: drop-shadow(0 2px 4px #961aff40);
     & > path { vector-effect: non-scaling-stroke; }
   }
   & .ai-down { inset-inline-start: 5.6%; width: 6%; top: 46%; height: 9%; }
@@ -3398,13 +3395,16 @@
     white-space: nowrap;
     font-weight: 720;
   }
-  & .olp-subacct-trigger { flex: 1; display: flex; gap: 3px; justify-content: space-between; align-items: center; }
+  & .olp-subacct-trigger { flex: 1 1 auto; min-width: 0; display: flex; gap: 3px; justify-content: space-between; align-items: center; padding: 9px 10px; }
   & .olp-subacct-eq {
+    flex: 0 0 auto;
     display: grid;
     place-items: center;
+    padding: 9px 10px;
+    font-variant-numeric: tabular-nums;
     color: #532294;
-    & > span { grid-area: 1/1; }
-    & small { font-size: .9em; }
+    & > span { grid-area: 1/1; display: inline-flex; align-items: baseline; gap: 3px; line-height: 1.2; }
+    & small { font-size: .88em; }
   }
   & .olp-subacct-menu {
     position: absolute;
@@ -3531,5 +3531,39 @@
 /* Ensure RTL arrow direction flips cleanly */
 .olp[dir='rtl'] .olp-flip {
   transform: scaleX(-1);
+}
+
+/* ==========================================================================
+   Limit animation work to the viewport and keep anchor positions stable.
+   ========================================================================== */
+.olp #marketing .olp-mkt-tilt[data-tilting='true'],
+:is(.olp #funnels-booking, .olp #payments) .fb-stage[data-tilting='true'] > div,
+.olp .olp-ai .ai-scene[data-tilting='true'] {
+  will-change: transform;
+}
+
+.olp #top[data-inview='false'] :is(.lp-float-badge, .lp-mock__live i, .lp-play-dot::after, .lp-transform-bridge__pulse),
+.olp #solution[data-inview='false'] .lp-engine__ring {
+  animation-play-state: paused !important;
+}
+
+/* Keep the real height of every section above #pricing, including on mobile.
+   Estimated placeholder heights move the target during anchor navigation. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  .olp main :is(.lp-reveal:not(.lp-stagger), .olp-architecture).is-in,
+  .olp main .lp-stagger.is-in > * {
+    animation: olp-enter 360ms cubic-bezier(.22, 1, .36, 1) backwards;
+  }
+  .olp main .lp-stagger.is-in > :nth-child(2) { animation-delay: 35ms; }
+  .olp main .lp-stagger.is-in > :nth-child(n + 3) { animation-delay: 70ms; }
+}
+
+@keyframes olp-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.olp .lp-site-footer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
 }
 

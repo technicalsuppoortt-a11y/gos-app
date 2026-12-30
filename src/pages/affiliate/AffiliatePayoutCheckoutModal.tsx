@@ -19,11 +19,13 @@ import {
   LEGACY_PAYOUT_METHODS,
   getAffiliatePayoutMethodLabel,
   recordManualAffiliatePayout,
+  submitAffiliateTransfer,
   type AffiliateCommissionRecord,
   type AffiliatePayoutMethod,
   type AffiliateRecord,
 } from '../../backend/affiliates';
-import { translateText as t } from '../../i18n/display';
+import { convertMoney, EXCHANGE_RATES, useBillingIdentity, useCommunicationWallet, WALLET_CURRENCY } from '../../backend/billing';
+import { translateText as t, useUILanguage } from '../../i18n/display';
 import { showToast } from '../../utils/toast';
 import { Modal, Spinner } from '../billing/ui';
 import { formatUsd } from './AffiliateCharts';
@@ -91,6 +93,15 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
   onClose,
   onSuccess,
 }) => {
+  const ar = useUILanguage().startsWith('ar');
+  const label = (en: string, arabic: string) => ar ? arabic : t(en);
+  const { uid } = useBillingIdentity();
+  const { data: wallet, loading, error } = useCommunicationWallet(uid);
+  const [pending, setPending] = useState(commissions.find(c => c.pendingTransferId)?.pendingTransferId);
+  const [fromWallet, setFromWallet] = useState(Boolean(pending));
+  const [confirmed, setConfirmed] = useState(false);
+  const [failure, setFailure] = useState('');
+  const attempt = useRef('');
   const configuredMethods = useMemo(() => {
     const cfg = affiliate.payoutMethodsConfig || {};
     const allKnown = [
@@ -198,10 +209,49 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
     }
   };
 
+  const currency = wallet?.currency || WALLET_CURRENCY;
+  const available = Math.max(0, Math.floor(((wallet?.balance ?? 0) - (wallet?.held ?? 0) + 0.000001) * 100) / 100);
+  const debit = convertMoney(totalAmount, 'USD', currency);
+  const amountEgp = convertMoney(totalAmount, 'USD', 'EGP');
+  const money = (value: number) => <bdi dir="ltr">{currency} {value.toFixed(2)}</bdi>;
+  const validNumber = /^01[0125]\d{8}$/.test((selectedEntry?.details || '').replace(/[ ()-]/g, '').replace(/^\+?20/, '0'));
+  const supported = ['vodafone_cash', 'orange_cash', 'etisalat_cash'].includes(selectedMethod);
+  const warning = !supported ? label('Use a supported mobile wallet or pay manually.', 'اختر محفظة فودافون أو أورنج أو اتصالات أو حوّل يدويًا.')
+    : !validNumber ? label('The partner must save a valid wallet number.', 'لازم الشريك يحفظ رقم محفظة صحيح أولًا.')
+    : loading ? label('Loading balance…', 'جارٍ تحميل الرصيد…')
+    : error || !wallet || !Object.hasOwn(EXCHANGE_RATES, currency) ? label('Wallet unavailable', 'المحفظة غير متاحة')
+    : available < debit ? label('Insufficient balance', 'الرصيد غير كافٍ') : '';
+  const disabled = busy || commissions.length === 0 || (fromWallet && !pending && (!!warning || !confirmed || debit <= 0));
+
   const handleSubmit = async () => {
-    if (busy || commissions.length === 0 || !selectedEntry) return;
+    if (disabled || !selectedEntry) return;
     setBusy(true);
     try {
+      if (fromWallet) {
+        setFailure('');
+        attempt.current ||= pending || crypto.randomUUID();
+        const result = await submitAffiliateTransfer(pending
+          ? { operation: 'checkAffiliatePayout', attemptId: pending }
+          : {
+              operation: 'payAffiliateWallet', attemptId: attempt.current, affiliateId: affiliate.id,
+              commissionIds: commissions.map(c => c.id), payoutMethod: selectedEntry.id,
+              payoutDestination: selectedEntry.details, amountUsd: totalAmount, amountEgp,
+              currency, debit, note: note.trim(),
+            });
+        setConfirmed(false);
+        if (result.status !== 'success' && result.status !== 'failed') {
+          setPending(attempt.current);
+        } else if (result.status === 'failed') {
+          attempt.current = '';
+          setPending(undefined);
+          setFailure(label('Transfer failed. Funds released.', 'فشل التحويل وتم فك حجز المبلغ.'));
+        } else {
+          setCompleted({ amount: result.amountUsd, method: result.payoutMethod });
+          showToast.success(label('Paymob confirmed the transfer.', 'أكدت Paymob نجاح التحويل.'));
+          onSuccess();
+        }
+        return;
+      }
       const receiptUrl = receiptFile ? await uploadReceipt() : '';
       await recordManualAffiliatePayout({
         affiliateId: affiliate.id,
@@ -218,6 +268,14 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
       showToast.success(t('Affiliate payout recorded successfully.'));
       onSuccess();
     } catch (err) {
+      if (fromWallet) {
+        setConfirmed(false);
+        const code = (err as { code?: string })?.code || '';
+        if (attempt.current && !['functions/failed-precondition', 'functions/invalid-argument',
+          'functions/permission-denied', 'functions/not-found', 'functions/unauthenticated'].includes(code)) {
+          setPending(attempt.current);
+        }
+      }
       showToast.error(backendError(err));
     } finally {
       setBusy(false);
@@ -227,7 +285,7 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
   return (
     <Modal
       wide
-      title={t('Partner Payout Checkout')}
+      title={label('Partner Payout Checkout', 'صرف عمولة الشريك')}
       icon={<Lock size={18} />}
       onClose={onClose}
       footer={
@@ -243,11 +301,11 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
             <button
               type="button"
               className="bl-btn primary bl-checkout-submit-btn"
-              disabled={busy || commissions.length === 0}
+              disabled={disabled}
               onClick={() => void handleSubmit()}
             >
               {busy ? <Spinner /> : <ShieldCheck size={16} />}
-              <span>{t('Submit Payout & Receipt')}</span>
+              <span>{pending ? label('Check transfer', 'استعلم عن التحويل') : fromWallet ? label('Transfer from wallet', 'حوّل من المحفظة') : label('Record manual payout', 'تسجيل التحويل اليدوي')}</span>
             </button>
           </div>
         )
@@ -272,7 +330,7 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
             {t('Payout Recorded Successfully')}
           </h3>
           <p style={{ margin: 0, color: 'var(--bl-muted)', fontSize: 14, maxWidth: 460, lineHeight: 1.6 }}>
-            {t('This manual partner payout has been logged in the auditable payouts ledger without altering platform subscription MRR.')}
+            {fromWallet ? label('Paymob confirmed the transfer.', 'أكدت Paymob نجاح التحويل.') : t('This manual partner payout has been logged in the auditable payouts ledger without altering platform subscription MRR.')}
           </p>
           <div
             style={{
@@ -319,7 +377,7 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                 <div>
                   <small style={{ color: 'var(--bl-muted)', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block' }}>
-                    {t('Manual Affiliate Payout')}
+                    {label('Partner payout', 'عمولة الشريك')}
                   </small>
                   <h3 style={{ margin: '4px 0 0', fontSize: 16.5, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Wallet size={17} color="var(--bl-accent)" />
@@ -329,12 +387,12 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
                     {affiliate.email} {affiliate.refCode ? `· ${affiliate.refCode}` : ''}
                   </small>
                 </div>
-                <span className="bl-pill violet plain">{t('Matured')}</span>
+                <span className="bl-pill violet plain">{label('Matured', 'مستحقة')}</span>
               </div>
 
               <div style={{ borderBlockStart: '1px solid var(--bl-border)', paddingBlockStart: 12, display: 'grid', gap: 8, fontSize: 13 }}>
                 <div className="bl-checkout-breakdown-row" style={{ color: 'var(--bl-muted)' }}>
-                  <span>{t('Included Commissions')}</span>
+                  <span>{label('Included Commissions', 'العمولات المشمولة')}</span>
                   <b className="bl-checkout-breakdown-val">{commissions.length}</b>
                 </div>
                 <div style={{ maxHeight: 160, overflowY: 'auto', display: 'grid', gap: 6 }}>
@@ -369,44 +427,84 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
                 </div>
 
                 <div className="bl-checkout-total-row">
-                  <span>{t('Total Payout Due')}</span>
+                  <span>{label('Total Payout Due', 'إجمالي المستحق')}</span>
                   <span className="bl-checkout-total-val">{formatUsd(totalAmount)}</span>
                 </div>
               </div>
             </div>
 
             {/* Payout Note */}
+            {!pending && (
             <div style={{ padding: 14, borderRadius: 14, background: 'var(--bl-surface-2)', border: '1px solid var(--bl-border)', display: 'grid', gap: 8 }}>
+              {!fromWallet && <>
               <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--bl-text)' }}>
                 {t('Payout Reference / Transaction ID')}
               </label>
               <input
                 type="text"
-                className="aff-input"
+                className="bl-input"
                 maxLength={200}
                 placeholder={t('e.g. InstaPay #TX-98412 or Wise Transfer ID')}
                 value={referenceNumber}
                 onChange={e => setReferenceNumber(e.target.value)}
               />
+              </>}
               <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--bl-text)', marginTop: 4 }}>
                 {t('Internal Note (Optional)')}
               </label>
               <textarea
-                className="aff-textarea"
-                style={{ minHeight: 68 }}
+                className="bl-input"
+                style={{ minHeight: 68, paddingBlock: 10 }}
                 maxLength={600}
-                placeholder={t('Add settlement details for audit trail…')}
+                placeholder={label('Add settlement details for audit trail…', 'أضف تفاصيل التسوية…')}
                 value={note}
                 onChange={e => setNote(e.target.value)}
               />
-            </div>
+            </div>)}
           </div>
 
           {/* Right Column: Affiliate's Configured Payment Methods & Receipt */}
           <div className="bl-checkout-col">
+            {pending ? (
+              <div role="status" style={{ display: 'grid', gap: 10, overflowWrap: 'anywhere' }}>
+                <strong>{label('Awaiting Paymob confirmation', 'في انتظار تأكيد Paymob')}</strong>
+                <bdi>{pending}</bdi>
+                {label('Funds are reserved. Check this transfer before making another payment.', 'المبلغ محجوز. استعلم عن حالة الحوالة قبل أي دفعة أخرى.')}
+              </div>
+            ) : <>
+            <div style={{ display: 'grid', gap: 8 }}>
+              <strong>{label('Select Payment Option', 'اختر خيار الدفع')}</strong>
+              <div className="bl-checkout-pay-sources">
+                {[true, false].map(isWallet => {
+                  const active = isWallet === fromWallet;
+                  return (
+                    <button key={String(isWallet)} type="button" className="bl-checkout-pay-source-btn"
+                      disabled={busy} aria-pressed={active}
+                      onClick={() => { setFromWallet(isWallet); setConfirmed(false); setFailure(''); }}
+                      style={{
+                        display: 'grid', gap: 6, padding: 13, borderRadius: 12, textAlign: 'start', cursor: 'pointer',
+                        border: '1px solid ' + (active ? 'var(--bl-accent)' : 'var(--bl-border)'),
+                        boxShadow: active ? 'inset 0 0 0 1px var(--bl-accent)' : undefined,
+                        color: active ? 'var(--bl-accent)' : 'var(--bl-text)',
+                        background: active ? 'var(--bl-accent-soft)' : 'var(--bl-surface)',
+                      }}>
+                      <strong style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        {isWallet ? <Wallet size={16} /> : <CreditCard size={16} />}
+                        {isWallet ? label('From Wallet', 'من المحفظة') : label('Pay Now', 'ادفع الآن')}
+                      </strong>
+                      <small style={{ color: 'var(--bl-muted)' }}>
+                        {isWallet ? loading ? '…' : error || !wallet ? label('Unavailable', 'غير متاح') :
+                          <>{label('Available', 'المتاح')} · {money(available)}</> : label('Manual transfer / receipt', 'تحويل يدوي / رفع إيصال')}
+                      </small>
+                    </button>
+                  );
+                })}
+              </div>
+              {!fromWallet && <small>{label('Transfer externally first. This only records payment.', 'حوّل المبلغ خارج المنصة أولًا. هذا الخيار يسجّل التحويل فقط.')}</small>}
+            </div>
             <div style={{ display: 'grid', gap: 10 }}>
               <div style={{ fontSize: 13, fontWeight: 800 }}>
-                {t('Select Partner Payment Method')}
+                {label('Select Partner Payment Method', 'اختر وسيلة استلام الشريك')}
               </div>
 
               <div style={{ display: 'grid', gap: 8 }}>
@@ -416,7 +514,8 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
                     <button
                       key={m.id}
                       type="button"
-                      onClick={() => setSelectedMethod(m.id)}
+                      disabled={busy}
+                      onClick={() => { setSelectedMethod(m.id); setConfirmed(false); setFailure(''); }}
                       style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -464,7 +563,7 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
                               maxWidth: 260,
                             }}
                           >
-                            {m.details || t('No account details saved')}
+                            {m.details || label('No account details saved', 'لا توجد بيانات حساب محفوظة')}
                           </small>
                         </div>
                       </div>
@@ -476,7 +575,7 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
                           flexShrink: 0,
                         }}
                       >
-                        {t('Manual')}
+                        {fromWallet ? ['vodafone_cash','etisalat_cash','orange_cash'].includes(m.id) ? 'Paymob' : '—' : t('Manual')}
                       </span>
                     </button>
                   );
@@ -499,7 +598,7 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
                 >
                   <div style={{ minWidth: 0 }}>
                     <small style={{ color: 'var(--bl-muted)', display: 'block', fontSize: 11 }}>
-                      {t('Transfer Destination')}
+                      {label('Transfer Destination', 'وجهة التحويل')}
                     </small>
                     <strong dir="ltr" style={{ wordBreak: 'break-all', display: 'inline-block' }}>
                       {selectedEntry.details}
@@ -528,10 +627,23 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
               )}
             </div>
 
-            {/* Optional Receipt Upload */}
+            {fromWallet ? (
+              <div style={{ display: 'grid', gap: 10, padding: 14, borderRadius: 14, background: 'var(--bl-surface-2)', fontSize: 13 }}>
+                <div className="bl-checkout-breakdown-row"><span>{label('Wallet debit', 'الخصم من المحفظة')}</span>{money(debit)}</div>
+                <div className="bl-checkout-breakdown-row"><span>{available < debit ? label('Shortfall', 'المبلغ الناقص') : label('Remaining', 'المتبقي')}</span>{money(Math.abs(available - debit))}</div>
+                <div className="bl-checkout-total-row"><strong>{label('Partner receives', 'يستلم الشريك')}</strong><bdi dir="ltr">EGP {amountEgp.toFixed(2)}</bdi></div>
+                {failure && <span role="alert">{failure}</span>}
+                {warning ? <strong role="status">{warning}</strong> : (
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <input type="checkbox" disabled={busy} checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
+                    {label('Confirm external transfer via Paymob to', 'أؤكد التحويل الخارجي عبر Paymob إلى')} <bdi>{selectedEntry.details}</bdi>
+                  </label>
+                )}
+              </div>
+            ) : (
             <div style={{ display: 'grid', gap: 8, marginTop: 6 }}>
               <div style={{ fontSize: 13, fontWeight: 800 }}>
-                {t('Transfer Receipt (Optional)')}
+                {label('Transfer Receipt (Optional)', 'إيصال التحويل (اختياري)')}
               </div>
               {receiptFile ? (
                 <div
@@ -591,11 +703,12 @@ export const AffiliatePayoutCheckoutModal: React.FC<AffiliatePayoutCheckoutModal
                   }}
                 >
                   <UploadCloud size={22} color="var(--bl-accent)" />
-                  <strong style={{ color: 'var(--bl-text)' }}>{t('Upload Transfer Receipt')}</strong>
+                  <strong style={{ color: 'var(--bl-text)' }}>{label('Upload Transfer Receipt', 'رفع إيصال التحويل')}</strong>
                   <small>{t('PNG, JPG, WebP, or PDF')}</small>
                 </button>
               )}
-            </div>
+            </div>)}
+            </>}
           </div>
         </div>
       )}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CallRecorder, type RecorderState } from './callRecorder';
+import { askRecording } from './desk';
 import type { Scene } from './meetingPicture';
 
 /** `ask`: the visitor has not answered yet. `no`: they said no, or took their yes back. */
@@ -15,7 +16,7 @@ export function useCallRecorder(callId: string, record: 'ask' | 'yes' | 'no' | u
   useEffect(() => { latest.current = scene; });
   useEffect(() => {
     if (over) { void recorder.current?.stop(); return; }
-    if (record === 'yes') recorder.current ??= new CallRecorder(callId, latest.current, setState);
+    if (record === 'yes') recorder.current ??= new CallRecorder(latest.current, setState, (act, data) => askRecording(act, callId, data));
     else if (recorder.current) { recorder.current.cancel(); recorder.current = null; setState(''); }
   }, [callId, record, over]);
   // The last part still leaves after the call screen is gone.

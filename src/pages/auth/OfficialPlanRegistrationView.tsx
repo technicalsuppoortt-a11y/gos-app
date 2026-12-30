@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { motion, MotionConfig } from 'framer-motion';
+import { motion, MotionConfig, useReducedMotion, useSpring } from 'framer-motion';
 import {
   ArrowRight,
   Building2,
@@ -36,6 +36,7 @@ import {
   type RegisterFromLinkResult,
 } from '../onboarding/adminPermissionsAndLinks';
 import './login-page.css';
+import './official-plan-registration.css';
 
 interface OfficialPlanRegistrationViewProps {
   planKey: OfficialPlanKey;
@@ -71,6 +72,75 @@ const PLAN_ICONS: Record<OfficialPlanKey, React.FC<{ size?: number; className?: 
   'affiliate-partner': Users,
 };
 
+const tiltSpring = { stiffness: 175, damping: 24 };
+
+const PlanPhoto = React.memo(function PlanPhoto({ planKey }: { planKey: OfficialPlanKey }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const rotateX = useSpring(0, tiltSpring);
+  const rotateY = useSpring(0, tiltSpring);
+  const [failed, setFailed] = useState(false);
+  const Icon = PLAN_ICONS[planKey];
+
+  useEffect(() => {
+    const element = frame.current;
+    if (!element) return;
+    const desktop = window.matchMedia(
+      '(min-width: 64rem) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)',
+    );
+    const tilt = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') return;
+      const rect = element.getBoundingClientRect();
+      rotateX.set((0.5 - (event.clientY - rect.top) / rect.height) * 4);
+      rotateY.set(((event.clientX - rect.left) / rect.width - 0.5) * 5);
+    };
+    const reset = () => {
+      rotateX.set(0);
+      rotateY.set(0);
+    };
+    const detach = () => {
+      element.removeEventListener('pointermove', tilt);
+      element.removeEventListener('pointerleave', reset);
+      rotateX.jump(0);
+      rotateY.jump(0);
+    };
+    const sync = () => {
+      if (!desktop.matches) return detach();
+      element.addEventListener('pointermove', tilt, { passive: true });
+      element.addEventListener('pointerleave', reset);
+    };
+    sync();
+    desktop.addEventListener('change', sync);
+    return () => {
+      desktop.removeEventListener('change', sync);
+      detach();
+    };
+  }, [rotateX, rotateY]);
+
+  return (
+    <div ref={frame} className="plan-photo" aria-hidden="true">
+      <motion.div className="plan-photo-stack" style={{ rotateX, rotateY }}>
+        {failed ? (
+          <div className="plan-photo-surface grid place-items-center">
+            <Icon size={54} />
+          </div>
+        ) : (
+          <img
+            src={`/registration/${planKey}.webp`}
+            alt=""
+            width={1200}
+            height={800}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            className="plan-photo-surface object-cover object-top"
+            onError={() => setFailed(true)}
+          />
+        )}
+      </motion.div>
+    </div>
+  );
+});
+
 export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationViewProps> = ({
   planKey,
   link,
@@ -88,6 +158,7 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
 }) => {
   const ar = lang.startsWith('ar');
   const dir: 'rtl' | 'ltr' = ar ? 'rtl' : 'ltr';
+  const reduceMotion = useReducedMotion();
 
   const initialTier = useMemo(() => {
     const parsed = Number(initialAccountsParam);
@@ -149,6 +220,12 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
           nl: 'Direct Sales',
           de: 'Direct Sales',
         }),
+        caption: t4(lang, {
+          en: 'From first call to close',
+          ar: 'من أول مكالمة إلى إتمام البيع',
+          nl: 'Van het eerste gesprek tot de verkoop',
+          de: 'Vom Erstgespräch bis zum Abschluss',
+        }),
         heading: t4(lang, {
           en: 'Launch your business workspace',
           ar: 'أطلق مساحة عمل مشروعك الآن',
@@ -183,6 +260,12 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
           ar: 'وضع SaaS / الوكالات · الأكثر اختياراً',
           nl: 'SaaS-modus / Agency · Meest gekozen',
           de: 'SaaS-Modus / Agency · Am beliebtesten',
+        }),
+        caption: t4(lang, {
+          en: 'Your agency, your brand',
+          ar: 'وكالتك بعلامتك التجارية',
+          nl: 'Uw bureau, uw eigen merk',
+          de: 'Ihre Agentur, Ihre Marke',
         }),
         heading: t4(lang, {
           en: 'Run your own white-label SaaS & agency',
@@ -219,6 +302,12 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
           nl: 'Business Setup · Samen gerealiseerd',
           de: 'Business Setup · Gemeinsam umgesetzt',
         }),
+        caption: t4(lang, {
+          en: 'A guided launch in 30 days',
+          ar: 'نرافقك حتى الإطلاق خلال 30 يومًا',
+          nl: 'Samen live in 30 dagen',
+          de: 'Gemeinsam in 30 Tagen zum Start',
+        }),
         heading: t4(lang, {
           en: 'Book your 30-day implementation & setup',
           ar: 'احجز برنامج التأسيس التنفيذي لمدة 30 يوماً',
@@ -253,6 +342,12 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
         nl: 'Affiliate Partner · Gratis aanmelden',
         de: 'Affiliate-Partner · Kostenlos beitreten',
       }),
+      caption: t4(lang, {
+        en: 'Grow with UpKlick',
+        ar: 'وسّع شراكتك مع UpKlick',
+        nl: 'Groei mee met UpKlick',
+        de: 'Wachsen Sie mit UpKlick',
+      }),
       heading: t4(lang, {
         en: 'Promote UpKlick & earn recurring income',
         ar: 'سوّق لمنصة UpKlick وحقق دخلاً متكرراً',
@@ -272,7 +367,7 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
         de: 'Als Affiliate beitreten',
       }),
       highlights: [
-        t4(lang, { en: 'Free registration with zero monthly fees', ar: 'انضمام مجاني بالكامل بدون رسوم شهرية', nl: 'Gratis registratie zonder maandelijkse kosten', de: 'Kostenlose Anmeldung ohne Monatsgebühren' }),
+        t4(lang, { en: 'Free registration', ar: 'انضمام مجاني بالكامل', nl: 'Gratis registratie', de: 'Kostenlose Anmeldung' }),
         t4(lang, { en: 'Earn up to 25% recurring commission*', ar: 'عمولة متكررة تصل إلى 25%*', nl: 'Tot 25% terugkerende commissie*', de: 'Bis zu 25% wiederkehrende Provision*' }),
         t4(lang, { en: 'Unique referral link & real-time dashboard', ar: 'رابط إحالة فريد ولوحة تتبع لحظية', nl: 'Unieke verwijzingslink & realtime dashboard', de: 'Eigener Empfehlungslink & Echtzeit-Dashboard' }),
         t4(lang, { en: 'Ready-to-use banners, emails & landing pages', ar: 'مواد تسويقية جاهزة وبنرات وصفحات هبوط', nl: 'Kant-en-klaar marketingmateriaal', de: 'Fertige Banner, E-Mails & Landingpages' }),
@@ -372,14 +467,15 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
       <main
         lang={lang}
         dir={dir}
-        className="login-page grid min-h-[100dvh] bg-[#f7f8fc] text-slate-900 dark:bg-[#0e0f18] dark:text-white lg:grid-cols-[1.08fr_0.92fr]"
+        className="login-page official-registration grid min-h-[100dvh] grid-cols-1 bg-white text-slate-900 dark:bg-[#141522] dark:text-white lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:grid-rows-[1fr_auto]"
       >
         {/* Form Column */}
-        <section className="flex min-h-[100dvh] flex-col justify-between bg-white px-5 py-4 dark:bg-[#141522] sm:px-9 lg:px-12 xl:px-16">
+        <section className="flex min-w-0 flex-col px-5 pt-4 sm:px-9 lg:px-12 xl:px-16">
           <header className="flex w-full items-center justify-between gap-3">
             <Link to="/upklick-official" className="flex min-w-0 items-center gap-2.5 no-underline">
               <img
                 src="/upclick-mark.svg"
+                decoding="async"
                 alt=""
                 width={34}
                 height={34}
@@ -419,10 +515,11 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
           </header>
 
           <motion.div
-            initial={{ opacity: 0, y: 12 }}
+            key={planKey}
+            initial={reduceMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.28 }}
-            className="mx-auto my-auto w-full max-w-lg py-7"
+            transition={{ duration: 0.22, ease: 'easeOut' }}
+            className="mx-auto my-auto w-full max-w-lg py-5 sm:py-7"
           >
             {completedResult ? (
               <div className="rounded-2xl border border-purple-200/80 bg-purple-50/50 p-6 shadow-sm dark:border-purple-500/30 dark:bg-[#1a1830] sm:p-8">
@@ -447,10 +544,10 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
                 <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
                   {planKey === 'business-setup'
                     ? t4(lang, {
-                        en: 'Your workspace is ready and our team has logged your Business Setup call request ($500 one-time · no credit card charged upfront).',
-                        ar: 'مساحة عملك جاهزة وتم تسجيل طلب مكالمة تأسيس الأعمال ($500 دفعة واحدة · بدون خصم أي بطاقة الآن).',
-                        nl: 'Uw werkruimte staat klaar en ons team heeft uw aanvraag ontvangen ($500 eenmalig · geen kaart vereist).',
-                        de: 'Ihr Arbeitsbereich ist bereit und unser Team hat Ihre Anfrage erhalten ($500 einmalig · keine Karte nötig).',
+                        en: `Your workspace is ready and our team has received your setup call request. ${noCardCopy}.`,
+                        ar: `مساحة عملك جاهزة وتلقّى فريقنا طلب مكالمة التأسيس. ${noCardCopy}.`,
+                        nl: `Uw werkruimte staat klaar en ons team heeft uw aanvraag ontvangen. ${noCardCopy}.`,
+                        de: `Ihr Arbeitsbereich ist bereit und unser Team hat Ihre Anfrage erhalten. ${noCardCopy}.`,
                       })
                     : t4(lang, {
                         en:
@@ -530,20 +627,15 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
 
                 {/* Inline tier selector on mobile/desktop for SaaS Agency */}
                 {planKey === 'saas-agency' && (
-                  <div className="mb-4 rounded-xl border border-purple-200/90 bg-purple-50/60 p-3 dark:border-purple-500/30 dark:bg-purple-500/10">
-                    <div className="mb-2 flex items-center justify-between gap-2 text-xs font-semibold text-slate-800 dark:text-purple-100">
-                      <span>
-                        {t4(lang, {
-                          en: 'Client Sub-Accounts Tier',
-                          ar: 'شريحة حسابات العملاء الفرعية',
-                          nl: 'Klant-subaccounts pakket',
-                          de: 'Kunden-Unterkonten-Stufe',
-                        })}
-                      </span>
-                      <span className="font-extrabold text-purple-700 dark:text-purple-300" dir="ltr">
-                        ${activeTier.priceMonthly}/mo
-                      </span>
-                    </div>
+                  <fieldset className="mb-4 min-w-0">
+                    <legend className="mb-2 text-xs font-semibold text-slate-800 dark:text-purple-100">
+                      {t4(lang, {
+                        en: 'Client sub-accounts',
+                        ar: 'عدد حسابات العملاء الفرعية',
+                        nl: 'Aantal klantaccounts',
+                        de: 'Anzahl der Kundenunterkonten',
+                      })}
+                    </legend>
                     <div className="grid grid-cols-5 gap-1.5">
                       {AGENCY_SUBACCOUNT_TIERS.map(tier => {
                         const active = tier.accounts === selectedTierAccounts;
@@ -551,22 +643,20 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
                           <button
                             key={tier.accounts}
                             type="button"
+                            aria-pressed={active}
                             onClick={() => setSelectedTierAccounts(tier.accounts)}
-                            className={`rounded-lg border px-1.5 py-2 text-center text-[11px] font-bold transition ${
+                            className={`h-11 rounded-xl border text-center text-sm font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 ${
                               active
                                 ? 'border-[#7C3AED] bg-[#7C3AED] text-white shadow-sm'
                                 : 'border-slate-200 bg-white text-slate-700 hover:border-purple-300 dark:border-slate-700 dark:bg-[#1b1c2c] dark:text-slate-200'
                             }`}
                           >
-                            <div dir="ltr">{tier.accounts === 1000 ? '1K' : tier.accounts}</div>
-                            <div dir="ltr" className="text-[10px] font-medium opacity-85">
-                              ${tier.priceMonthly}
-                            </div>
+                            <bdi dir="ltr">{tier.accounts === 1000 ? '1K' : tier.accounts}</bdi>
                           </button>
                         );
                       })}
                     </div>
-                  </div>
+                  </fieldset>
                 )}
 
                 {displayError && (
@@ -842,98 +932,35 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
               </>
             )}
           </motion.div>
-
-          <footer className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[11px] text-slate-400">
-            <span>© 2026 Upklick</span>
-            <LegalLinks language={currentLang} />
-            <Link to="/data-deletion" className="hover:text-slate-600 dark:hover:text-slate-200">
-              {t4(lang, { en: 'Data Deletion', ar: 'حذف البيانات', nl: 'Gegevens verwijderen', de: 'Datenlöschung' })}
-            </Link>
-          </footer>
         </section>
 
-        {/* Right Tailored Summary Showcase Panel */}
-        <aside
-          className={`relative hidden min-h-[100dvh] flex-col justify-between overflow-hidden px-10 py-8 text-white lg:flex xl:px-14 ${
-            isAgencyHero
-              ? 'bg-gradient-to-br from-[#3B0764] via-[#5B21B6] to-[#1E1B4B]'
-              : 'bg-gradient-to-br from-[#191632] via-[#241B4D] to-[#0F172A]'
-          }`}
+        <motion.aside
+          key={planKey}
+          initial={reduceMotion ? false : { opacity: 0, x: ar ? -10 : 10 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.3, ease: 'easeOut' }}
+          className="plan-showcase flex min-w-0 flex-col justify-between gap-7 overflow-hidden px-5 py-7 text-white sm:px-9 lg:col-start-2 lg:row-span-2 lg:row-start-1 xl:px-12"
         >
-          <div className="pointer-events-none absolute -right-32 -top-36 h-[480px] w-[480px] rounded-full bg-purple-400/15 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-32 -left-24 h-[420px] w-[420px] rounded-full bg-indigo-400/15 blur-3xl" />
-
-          <div className="relative z-10 flex items-center justify-between">
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-bold tracking-wide text-purple-100">
-              {isAgencyHero && <Crown size={13} className="text-amber-300" />}
-              <span>{planMeta.badge}</span>
+          <div className="mx-auto flex w-full max-w-xl flex-wrap items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-indigo-50">
+              {isAgencyHero ? <Crown size={15} className="shrink-0 text-amber-300" /> : <PlanIcon size={15} className="shrink-0" />}
+              {planMeta.badge}
             </span>
             <Link
               to="/upklick-official#pricing"
-              className="text-xs font-semibold text-purple-100/90 hover:text-white hover:underline"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-100 hover:text-white hover:underline"
             >
               {t4(lang, { en: 'Compare plans', ar: 'مقارنة الباقات', nl: 'Pakketten vergelijken', de: 'Pläne vergleichen' })}
+              <ArrowRight size={14} className={ar ? 'rotate-180' : undefined} />
             </Link>
           </div>
 
-          <div className="relative z-10 my-auto max-w-md py-8">
-            <div className="mb-5 rounded-2xl border border-white/15 bg-white/10 p-5 backdrop-blur-sm">
-              <div className="flex items-center gap-3">
-                <span className="grid h-11 w-11 place-items-center rounded-xl bg-white/15 text-white">
-                  <PlanIcon size={22} />
-                </span>
-                <div>
-                  <div className="text-sm font-bold text-purple-100">{planMeta.badge}</div>
-                  {planKey === 'direct-sales' && (
-                    <div className="flex items-baseline gap-2" dir="ltr">
-                      <s className="text-sm text-purple-200/75">$149</s>
-                      <strong className="text-3xl font-extrabold">$49</strong>
-                      <span className="text-xs text-purple-100">/month</span>
-                    </div>
-                  )}
-                  {planKey === 'saas-agency' && (
-                    <div className="flex items-baseline gap-2" dir="ltr">
-                      <s className="text-sm text-purple-200/75">${activeTier.strikeMonthly.toLocaleString('en-US')}</s>
-                      <strong className="text-3xl font-extrabold">${activeTier.priceMonthly}</strong>
-                      <span className="text-xs text-purple-100">/month · {activeTier.accounts.toLocaleString('en-US')} accounts</span>
-                    </div>
-                  )}
-                  {planKey === 'business-setup' && (
-                    <div className="flex items-baseline gap-2" dir="ltr">
-                      <s className="text-sm text-purple-200/75">$2,000</s>
-                      <strong className="text-3xl font-extrabold">$500</strong>
-                      <span className="text-xs text-purple-100">one-time</span>
-                    </div>
-                  )}
-                  {planKey === 'affiliate-partner' && (
-                    <div className="text-2xl font-extrabold text-white">
-                      {t4(lang, { en: 'Free to Join', ar: 'انضمام مجاني', nl: 'Gratis aanmelden', de: 'Kostenlos beitreten' })}
-                    </div>
-                  )}
-                </div>
-              </div>
-              {trialDays > 0 && (
-                <div className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-emerald-400/20 px-3 py-1.5 text-xs font-semibold text-emerald-100">
-                  <ShieldCheck size={14} />
-                  <span>
-                    {t4(lang, {
-                      en: `${trialDays}-day free access · ${noCardCopy}`,
-                      ar: `وصول مجاني لمدة ${trialDays} يوماً · ${noCardCopy}`,
-                      nl: `${trialDays} dagen gratis · ${noCardCopy}`,
-                      de: `${trialDays} Tage kostenlos · ${noCardCopy}`,
-                    })}
-                  </span>
-                </div>
-              )}
-              {bonusCredits > 0 && (
-                <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-300/20 px-3 py-1.5 text-xs font-semibold text-amber-100">
-                  <Coins size={14} />
-                  <span>+{bonusCredits.toLocaleString('en-US')} {t4(lang, { en: 'initial bonus credits', ar: 'رصيد إضافي عند التسجيل', nl: 'startcredits', de: 'Bonus-Credits' })}</span>
-                </div>
-              )}
-            </div>
-
-            <ul className="space-y-3 text-sm text-indigo-50">
+          <div className="mx-auto w-full max-w-xl">
+            <PlanPhoto planKey={planKey} />
+            <h2 className="mb-4 mt-8 text-xl font-bold leading-snug sm:text-2xl">
+              {planMeta.caption}
+            </h2>
+            <ul className="space-y-2.5 text-sm text-indigo-50">
               {planMeta.highlights.map(item => (
                 <li key={item} className="flex items-start gap-2.5">
                   <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-emerald-400/20 text-emerald-300">
@@ -945,7 +972,7 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
             </ul>
 
             {planKey === 'affiliate-partner' && (
-              <p className="mt-5 text-[11px] leading-5 text-purple-200/80">
+              <p className="mt-3 text-[11px] leading-5 text-indigo-200">
                 {t4(lang, {
                   en: '*Up to 25% is the maximum partner commission tier; active commission rates are configured inside Affiliate Management.',
                   ar: '*نسبة 25% تمثل الحد الأقصى لشريحة الشركاء؛ وتُضبط النسبة الفعلية من إعدادات إدارة المسوقين بالعمولة.',
@@ -954,10 +981,32 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
                 })}
               </p>
             )}
+
+            <div className="mt-5 flex flex-wrap gap-2 empty:hidden">
+              {trialDays > 0 && (
+                <div className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400/10 px-3 py-1.5 text-xs font-semibold text-emerald-100">
+                  <ShieldCheck size={14} className="shrink-0" />
+                  <span>
+                    {t4(lang, {
+                      en: `${trialDays}-day free access · ${noCardCopy}`,
+                      ar: `وصول مجاني لمدة ${trialDays} يوماً · ${noCardCopy}`,
+                      nl: `${trialDays} dagen gratis · ${noCardCopy}`,
+                      de: `${trialDays} Tage kostenlos · ${noCardCopy}`,
+                    })}
+                  </span>
+                </div>
+              )}
+              {bonusCredits > 0 && (
+                <div className="inline-flex items-center gap-1.5 rounded-lg bg-amber-300/20 px-3 py-1.5 text-xs font-semibold text-amber-100">
+                  <Coins size={14} />
+                  <span>+{bonusCredits.toLocaleString('en-US')} {t4(lang, { en: 'initial bonus credits', ar: 'رصيد إضافي عند التسجيل', nl: 'startcredits', de: 'Bonus-Credits' })}</span>
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="relative z-10 flex items-center gap-2 text-xs text-purple-100/80">
-            <ShieldCheck size={15} className="text-emerald-300" />
+          <div className="mx-auto flex w-full max-w-xl items-center gap-2 border-t border-white/15 pt-4 text-xs text-indigo-100">
+            <ShieldCheck size={15} className="shrink-0 text-emerald-300" />
             <span>
               {t4(lang, {
                 en: 'Encrypted workspace provisioning · Owned & operated by UpKlick',
@@ -967,7 +1016,15 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
               })}
             </span>
           </div>
-        </aside>
+        </motion.aside>
+
+        <footer className="flex min-w-0 flex-wrap px-5 py-4 sm:px-9 lg:col-start-1 lg:row-start-2 lg:px-12 lg:pt-0 xl:px-16 items-center justify-between gap-x-4 gap-y-2 text-[11px] text-slate-400">
+          <span>© 2026 Upklick</span>
+          <LegalLinks language={currentLang} />
+          <Link to="/data-deletion" className="hover:text-slate-600 dark:hover:text-slate-200">
+            {t4(lang, { en: 'Data Deletion', ar: 'حذف البيانات', nl: 'Gegevens verwijderen', de: 'Datenlöschung' })}
+          </Link>
+        </footer>
       </main>
     </MotionConfig>
   );

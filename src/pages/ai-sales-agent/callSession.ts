@@ -8,6 +8,8 @@ import {
 
 const CONNECT_LIMIT_MS = 30_000;
 const DROP_GRACE_MS = 3_000;
+/** How long a visitor's page waits for the salesperson's page to react before it asks again. Longer each time, so an answer over a slow line still arrives in time. */
+const KNOCKS_MS = [2_500, 5_000, 10_000];
 
 export type HostPhase = 'waiting' | 'connecting' | 'live' | 'reconnecting' | 'blocked';
 /** A customer's call, not a trial: the server keeps its record and ends it, and hears whether the video worked. */
@@ -185,6 +187,7 @@ export class GuestSession {
   private readonly peer: CallPeer;
   private stops: Unsubscribe[] = [];
   private dropTimer = 0;
+  private knocking = 0;
   private limit = 0;
   private closed = false;
 
@@ -232,6 +235,17 @@ export class GuestSession {
       watchGuest(this.callId, this.guestId, guest => this.onGuest(guest), this.fail),
       watchCall(this.callId, call => { if (!call || call.status === 'ended') this.finish('ended'); else this.events.onShow?.(call.show ?? {}); }, this.fail),
     );
+    this.knock();
+  }
+
+  /** Both pages open their side at the same moment, and then the first news can get lost. A new offer is new news, so nobody stays on "Connecting". */
+  private knock(times = 0) {
+    if (times === KNOCKS_MS.length) return;
+    this.knocking = window.setTimeout(() => {
+      if (this.closed || this.phase !== 'ringing') return;
+      void this.reconnect();
+      this.knock(times + 1);
+    }, KNOCKS_MS[times]);
   }
 
   private onGuest(guest: Guest | null) {
@@ -278,6 +292,7 @@ export class GuestSession {
     this.closed = true;
     window.clearTimeout(this.limit);
     window.clearTimeout(this.dropTimer);
+    window.clearTimeout(this.knocking);
     this.stops.forEach(stop => stop());
     this.peer.close();
     if (state || phase === 'failed') void setGuestState(this.callId, this.guestId, 'left').catch(() => undefined);

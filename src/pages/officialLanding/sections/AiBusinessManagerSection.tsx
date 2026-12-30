@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, memo, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   BarChart3, CalendarCheck, CalendarDays, Check, ChevronRight, CreditCard, Megaphone,
@@ -106,7 +106,7 @@ function Pipeline({ copy, active, onPick }: { copy: Copy; active: number; onPick
                 <motion.div animate={{ y: hot ? -4 : 0 }} transition={lift}>
                   {glow}
                   <div className="ai-avatar">
-                    <img src={i ? happyPhoto : leadPhoto} alt="" loading="lazy" decoding="async" />
+                    <img src={i ? happyPhoto : leadPhoto} alt="" width={120} height={120} loading="lazy" decoding="async" />
                     {i > 0 && <Badge />}
                   </div>
                   <b>{i ? copy.endNode : copy.startNode}</b>
@@ -191,11 +191,11 @@ function Manager({ copy, playing }: { copy: Copy; playing: boolean }) {
   );
 }
 
-export function AiBusinessManagerSection({ copy, onStartNow }: { copy: Copy; onStartNow: () => void }) {
+export const AiBusinessManagerSection = memo(function AiBusinessManagerSection({ copy, onStartNow }: { copy: Copy; onStartNow: () => void }) {
   return (
     <AiShowcase id="ai-manager" copy={copy} benefits={copy.bullets} icons={[Zap, Users, TrendingUp]}
       badgeIcon={Sparkles} onStartNow={onStartNow}>
       {playing => <Manager copy={copy} playing={playing} />}
     </AiShowcase>
   );
-}
+});

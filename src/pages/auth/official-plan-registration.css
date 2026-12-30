@@ -1,0 +1,75 @@
+.official-registration {
+  overflow-x: clip;
+}
+
+.official-registration .plan-showcase {
+  background:
+    radial-gradient(ellipse at 80% 26%, #818cf85c, transparent 52%),
+    radial-gradient(ellipse at 18% 32%, #9333ea70, transparent 56%),
+    linear-gradient(155deg, #322072, #271c55 64%, #181634);
+}
+
+.dark .official-registration .plan-showcase {
+  background:
+    radial-gradient(ellipse at 80% 26%, #6366f144, transparent 52%),
+    radial-gradient(ellipse at 18% 32%, #7c3aed54, transparent 56%),
+    linear-gradient(155deg, #201a41, #111125);
+}
+
+.official-registration .plan-photo {
+  aspect-ratio: 3 / 2;
+  perspective: 1100px;
+}
+
+.official-registration .plan-photo-stack {
+  position: relative;
+  height: 100%;
+  transform-style: preserve-3d;
+  pointer-events: none;
+  border-radius: clamp(1rem, 2vw, 1.5rem);
+}
+
+.official-registration .plan-photo-stack::before,
+.official-registration .plan-photo-stack::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid #ffffff40;
+  background: linear-gradient(115deg, #c4b5fd42, #818cf81a);
+  transform: translate3d(0, 12px, -38px) rotate(-2deg);
+}
+
+.official-registration .plan-photo-stack::after {
+  transform: translate3d(0, 6px, -16px) rotate(1.5deg);
+}
+
+.official-registration .plan-photo-surface {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  border: 1px solid #ffffff66;
+  background: linear-gradient(135deg, #6953b2, #302757);
+  box-shadow: 0 18px 40px -16px #0c062f99;
+  transform: translateZ(12px);
+}
+
+@media (min-width: 64rem) and (max-height: 52rem) {
+  .official-registration .plan-photo {
+    aspect-ratio: 16 / 9;
+  }
+}
+
+@media (max-width: 40rem) {
+  .official-registration .login-input-wrap input {
+    min-width: 0;
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .official-registration .login-input-wrap,
+  .official-registration button {
+    transition: none;
+  }
+}

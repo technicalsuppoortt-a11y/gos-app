@@ -59,7 +59,8 @@ export class GoogleLine implements VoiceLine {
   private readonly speaker: AudioContext | null;
   private readonly microphone: MediaStream | null;
 
-  constructor(events: VoiceLineEvents, speaker: AudioContext | null, microphone: MediaStream | null) {
+  /** `tap`: everything the assistant says also goes there, for the recording and for the lips of its picture. */
+  constructor(events: VoiceLineEvents, speaker: AudioContext | null, microphone: MediaStream | null, tap: AudioNode | null = null) {
     this.events = events;
     this.speaker = speaker;
     this.microphone = microphone;
@@ -67,6 +68,7 @@ export class GoogleLine implements VoiceLine {
       this.meter = speaker.createAnalyser();
       this.meter.fftSize = 256;
       this.meter.connect(speaker.destination);
+      if (tap) this.meter.connect(tap);
     }
     void this.listen();
   }

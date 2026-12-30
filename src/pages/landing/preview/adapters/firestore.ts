@@ -25,6 +25,7 @@ function snapshot(ref: Ref) {
 }
 export const getDoc = async (ref: Ref) => snapshot(ref);
 export const getDocs = getDoc;
+export const getCountFromServer = async (ref: Ref) => ({ data: () => ({ count: snapshot(ref).size }) });
 type SnapshotListener = (value: ReturnType<typeof snapshot>) => void;
 export function onSnapshot(ref: Ref, listener: SnapshotListener | { includeMetadataChanges: boolean }, next?: SnapshotListener) {
   let active = true;
@@ -37,4 +38,4 @@ export const setDoc = deny, updateDoc = deny, deleteDoc = deny, addDoc = deny, r
 export const writeBatch = () => ({ set: () => {}, update: () => {}, delete: () => {}, commit: deny });
 export const serverTimestamp = () => new Date();
 export const deleteField = () => undefined;
-export const Timestamp = { fromDate: (date: Date) => date };
+export const Timestamp = { fromDate: (date: Date) => date, fromMillis: (time: number) => new Date(time) };

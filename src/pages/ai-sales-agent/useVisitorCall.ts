@@ -3,12 +3,13 @@ import { AgentVoice, openSpeaker, type AgentPhase, type TalkLine } from './agent
 import { GuestSession, type GuestPhase } from './callSession';
 import { randomKey, sendMessage, watchCall, watchMessages, type ChatMessage, type Handoff, type Shown } from './callStore';
 import { readDevice } from './device';
-import { agentLink, answerRecording, checkCall, forgetCall, leaveCall, refusal, saveCall, savedCall, startAgentCall, startCall, translateLine, type MeetingKey, type PublicDesk, type SavedCall, type Visitor } from './liveApi';
+import { agentLink, answerRecording, checkCall, forgetCall, leaveCall, refusal, saveCall, savedCall, startAgentCall, startCall, tellPicking, translateLine, type MeetingKey, type Recorded, type SavedCall, type Visitor } from './liveApi';
 import { EVERYTHING, mediaProblem, openDevice, openMedia, stopMedia, type Devices, type MediaProblem } from './media';
 import { every } from './steady';
 import { useColleague } from './useColleague';
 import type { Copy } from './copy';
 import type { Language } from '../../store/slices/uiSlice';
+import { handVisitor, type BookingNews } from './bookingInCall';
 import type { VoiceName } from './voiceLine';
 
 export type JoinWith = 'video' | 'sound' | 'chat';
@@ -24,7 +25,7 @@ export type VisitorStage = 'idle' | 'asking' | 'line' | 'agent' | 'call' | 'done
 export type Refusal = { reason: string; minutes?: number };
 
 const WAITING_CHECK_MS = 4_000, LIVE_CHECK_MS = 20_000;
-type Live = { status: string; /** When the call reaches its longest time. */ endsAt?: number; reason: string; position: number; hostName: string; hostSession: string; show: Shown; handoff: Handoff; record: '' | 'ask' | 'yes' | 'no'; told: boolean; picture?: 'team' | 'all'; mayListen: boolean; translate?: VoiceName; team: { name: string; room: string } | null };
+type Live = { status: string; /** When the call reaches its longest time. */ endsAt?: number; reason: string; position: number; hostName: string; hostSession: string; show: Shown; handoff: Handoff; record: '' | 'ask' | 'yes' | 'no'; told: boolean; picture?: 'team' | 'all'; recordAi?: 'sound' | 'film'; mayListen: boolean; translate?: VoiceName; team: { name: string; room: string } | null };
 const NOTHING: Live = { status: '', reason: '', position: 0, hostName: '', hostSession: '', show: {}, handoff: '', record: '', told: false, mayListen: false, team: null };
 
 export function refusalText({ reason, minutes }: Refusal, t: Copy): string {
@@ -40,7 +41,7 @@ export function refusalText({ reason, minutes }: Refusal, t: Copy): string {
 }
 
 /** Everything that happens to one visitor's call, from the button to the goodbye. The page only draws it. */
-export function useVisitorCall(slug: string, language: string, platformVoice?: VoiceName, form?: string, meeting?: MeetingKey, /** What the page says about recording. */ recording?: PublicDesk['recording']) {
+export function useVisitorCall(slug: string, language: string, platformVoice?: VoiceName, form?: string, meeting?: MeetingKey, /** What the page says about recording a call with a person, and one with the assistant. */ recording?: Recorded, agentRecording?: Recorded) {
   const [stage, setStage] = useState<VisitorStage>('idle');
   const [call, setCall] = useState<SavedCall | null>(null);
   const [back, setBack] = useState<SavedCall | null>(null);
@@ -92,23 +93,30 @@ export function useVisitorCall(slug: string, language: string, platformVoice?: V
     return () => { current = false; };
   }, [slug]);
 
-  // Follow the call: instant news from the record, and a regular sign of life so the place in line is kept.
+  // Follow the call: instant news from the record. One listener for the whole call, because the salesperson's page says that it
+  // is ready right after the call opens, and that news was sometimes lost when the listener started again at that moment.
   const callId = call?.callId ?? '', following = stage === 'line' || stage === 'agent' || stage === 'call';
   useEffect(() => {
     if (!following || !call) return;
     const ended = (reason: string) => { if (mounted.current) finish(reason); };
-    const stopWatching = watchCall(call.callId, record => {
+    return watchCall(call.callId, record => {
       if (!record) return;
       if (record.status === 'ended') return ended(record.reason ?? '');
-      setLive({ status: record.status, endsAt: record.expiresAt?.toMillis(), reason: '', position: record.position ?? 0, hostName: record.hostName, hostSession: record.hostSession ?? '', show: record.show ?? {}, handoff: record.handoff ?? '', record: record.record ?? '', told: record.told === true, picture: record.picture, mayListen: record.mayListen === true, translate: record.translate, team: record.team ?? null });
+      setLive({ status: record.status, endsAt: record.expiresAt?.toMillis(), reason: '', position: record.position ?? 0, hostName: record.hostName, hostSession: record.hostSession ?? '', show: record.show ?? {}, handoff: record.handoff ?? '', record: record.record ?? '', told: record.told === true, picture: record.picture, recordAi: record.recordAi, mayListen: record.mayListen === true, translate: record.translate, team: record.team ?? null });
       if (record.status === 'open') { setStage(current => (current === 'line' || current === 'agent' ? 'call' : current)); saveCall({ ...call, hostName: record.hostName, at: Date.now() }); }
     }, () => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the id stands for the whole call
+  }, [callId, following, finish]);
+  // A regular sign of life, so the place in line is kept.
+  useEffect(() => {
+    if (!following || !call) return;
+    const ended = (reason: string) => { if (mounted.current) finish(reason); };
     const check = () => void checkCall(call).then(answer => { if (answer.status === 'ended') ended(answer.reason); })
       .catch(error => { if (refusal(error).reason === 'not-yours') ended(''); });
     const stopChecking = every(stage === 'line' ? WAITING_CHECK_MS : LIVE_CHECK_MS, check);
     const seen = () => { if (document.visibilityState === 'visible') check(); };
     document.addEventListener('visibilitychange', seen);
-    return () => { stopWatching(); stopChecking(); document.removeEventListener('visibilitychange', seen); };
+    return () => { stopChecking(); document.removeEventListener('visibilitychange', seen); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the id stands for the whole call
   }, [callId, following, stage, finish]);
   useEffect(() => { if (stage === 'call') setSince(Date.now()); }, [stage]);
@@ -154,7 +162,7 @@ export function useVisitorCall(slug: string, language: string, platformVoice?: V
     return () => { current = false; next.stop(); setVoice(null); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the id stands for the whole call
   }, [stage, callId, finish]);
-  const { handoff } = live, asked = useRef<Handoff>('');
+  const { handoff } = live, asked = useRef<Handoff>(''), booked = useRef('');
   useEffect(() => {
     if (asked.current === 'calling' && handoff === 'nobody') voice?.note('Nobody could join after all. Say sorry in one sentence, and offer the calendar or a call back.');
     asked.current = handoff;
@@ -219,6 +227,7 @@ export function useVisitorCall(slug: string, language: string, platformVoice?: V
 
   const start = async (visitor: Visitor, join: Devices = devices) => {
     setWanted('person');
+    handVisitor(visitor);
     const opened = await openFor(join);
     if (!opened) return;
     const guest = randomKey(), device = readDevice().label;
@@ -235,12 +244,13 @@ export function useVisitorCall(slug: string, language: string, platformVoice?: V
   };
   const startAgent = async (visitor: Visitor, join: Devices = JOINS.sound) => {
     setWanted('agent');
+    handVisitor(visitor);
     readySpeaker();
     const before = call, opened = await openFor(join);
     if (!opened) return;
     const guest = randomKey(), device = readDevice().label;
     try {
-      const answer = await startAgentCall(slug, guest, { ...visitor, language, device }, before, form, recording);
+      const answer = await startAgentCall(slug, guest, { ...visitor, language, device }, before, form, agentRecording);
       if (!mounted.current) return stopMedia(opened.media);
       if (!answer.callId || answer.status === 'ended') { stopMedia(opened.media); return finish(answer.reason || 'closed'); }
       enter({ slug, callId: answer.callId, deskId: answer.deskId, guest, hostName: answer.hostName, at: Date.now(), agent: true }, opened.media, answer.status, answer.hostName);
@@ -264,6 +274,14 @@ export function useVisitorCall(slug: string, language: string, platformVoice?: V
       setRefused(refusal(error));
       setStage('idle');
     }
+  };
+  /** How far they are with the calendar on their screen: the salesperson sees it, and the assistant hears that it worked. */
+  const onBooking = (news: BookingNews) => {
+    if (!call) return;
+    tellPicking(call, news);
+    const when = news.start && new Date(news.start).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), happened = `${news.step} ${news.start ?? ''}`;
+    if (news.step === 'booked' && booked.current !== happened) voice?.note(`The visitor has just booked an appointment in the calendar${when ? `: ${when}, in their own time` : ''}. Say in one sentence that it is booked, then go on.`);
+    if (news.step === 'booked') booked.current = happened;
   };
   /** The visitor leaves the line, or ends the call. */
   const end = () => {
@@ -310,7 +328,7 @@ export function useVisitorCall(slug: string, language: string, platformVoice?: V
     retryVideo: () => setAttempt(value => value + 1),
     translate,
     say: (text: string) => sendMessage(callId, 'guest', text),
-    addContact: (visitor: Visitor) => (call ? checkCall(call, visitor) : Promise.reject(new Error('No call'))),
+    onBooking, addContact: (visitor: Visitor) => (handVisitor(visitor), call ? checkCall(call, visitor) : Promise.reject(new Error('No call'))),
   };
 }
 export type VisitorCall = ReturnType<typeof useVisitorCall>;

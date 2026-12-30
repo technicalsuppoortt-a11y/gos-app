@@ -124,7 +124,7 @@ try {
   let link, office;
   await step('on the call: the customer reads, ticks and signs, and the salesperson sees it at once', async () => {
     await desk.collection('reps').doc(omar.uid).set({ status: 'available', lastSeen: Timestamp.now(), wrapUp: '' }, { merge: true });
-    office = await site.open('/dashboard/ai-sales-agent?as=omar'); await office.getByRole('radio', { name: 'Available' }).click();
+    office = await site.open('/dashboard/ai-sales-agent?as=omar'); await office.getByRole('radio', { name: 'Available', exact: true }).click();
     const visitor = await site.open(`/live/${(await desk.get()).data().slug}?lang=en`, { phone: true }); await visitor.getByRole('button', { name: 'Start a video call' }).click();
     await office.getByRole('button', { name: 'Answer with camera' }).click(); const room = office.getByRole('dialog', { name: /On a call with/ }); await room.getByRole('tab', { name: 'Folder' }).click();
     await room.getByRole('button', { name: /Growth plan, 6 months/ }).click(); await room.getByLabel('Customer\'s name').fill('Mona Adel'); await site.shot(office, 'd3-send-en'); await room.getByRole('button', { name: 'Show it to them' }).click();

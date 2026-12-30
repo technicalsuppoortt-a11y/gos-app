@@ -8,6 +8,7 @@ import { TimeLeft, type Ending } from './EndingSoon';
 import { clock } from './format';
 import { canOpenDevices } from './media';
 import { DeviceButtons, deviceWords } from './JoinSwitches';
+import { BookingFrame } from './BookingFrame';
 import { isShowing, SharedView, useAhead } from './SharedView';
 import { StreamVideo } from './StreamVideo';
 import type { PublicDesk } from './liveApi';
@@ -26,6 +27,7 @@ export function LiveCall({ call, desk, ending, onMinimise }: { call: VisitorCall
   const [onBlocked] = useState(() => (play: () => void) => setUnblock(() => play));
   const [asked, setAsked] = useState(false);
   const broken = video === 'failed', elsewhere = video === 'busy';
+  const booking = live.show.kind === 'booking' && live.show.slug;
   const showing = isShowing(live.show), unseen = Boolean(live.show.cameraOff), chatting = chatOpen || broken;
   const name = live.hostName || desk.name;
   const unread = chatting ? 0 : messages.slice(read).filter(message => message.from === 'host').length;
@@ -39,7 +41,7 @@ export function LiveCall({ call, desk, ending, onMinimise }: { call: VisitorCall
 
   const status = video === 'live' ? clock(seconds) : video === 'reconnecting' ? t('Reconnecting…', 'جارٍ إعادة الاتصال…') : broken ? t('No video', 'بدون فيديو') : t('Connecting…', 'جارٍ الاتصال…');
   return (
-    <section className="slv-call" data-split={showing || chatting} aria-label={t('Video call', 'مكالمة فيديو')}>
+    <section className="slv-call" data-split={showing || chatting} data-booking={Boolean(booking) && !live.show.screen} aria-label={t('Video call', 'مكالمة فيديو')}>
       <div className="slv-video" data-live={video === 'live'}>
         {remote && !broken && <StreamVideo stream={remote} className="slv-remote" onBlocked={onBlocked} />}
         {(!remote || broken || unseen) && <div className="slv-cover" data-solid={unseen}><span className="slv-letter">{[...name][0] ?? ''}</span>{unseen && !broken && <small>{t('{name} is talking to you without a camera', '{name} يتحدث معك بدون كاميرا', { name })}</small>}</div>}
@@ -73,7 +75,8 @@ export function LiveCall({ call, desk, ending, onMinimise }: { call: VisitorCall
           <p>{t('This network blocks video calls. Keep talking to {name} in the chat, or switch between Wi-Fi and mobile data and try again.', 'هذه الشبكة تمنع مكالمات الفيديو. أكمل حديثك مع {name} في المحادثة، أو بدّل بين الواي فاي وبيانات الهاتف وحاول مرة أخرى.', { name })}</p>
           <button type="button" className="sac-secondary" onClick={call.retryVideo}><RefreshCw size={16} />{t('Try video again', 'جرّب الفيديو مرة أخرى')}</button>
         </div>}
-        {showing && !(chatOpen && !broken) && <SharedView show={live.show} screen={screen} hostName={name} agreement={call.call && live.show.id && <AgreementSign key={live.show.id} inCall access={{ id: live.show.id, deskId: call.call.deskId, callId: call.call.callId, guest: call.call.guest }} />} />}
+        {/* Half a booking is not thrown away when they open the chat for a moment. */}
+        {showing && (booking || !(chatOpen && !broken)) && <div className="slv-kept" hidden={chatOpen && !broken}><SharedView show={live.show} screen={screen} hostName={name} booking={booking && <BookingFrame key={booking} slug={booking} visitor={live.show.visitor} onNews={call.onBooking} />} agreement={call.call && live.show.id && <AgreementSign key={live.show.id} inCall access={{ id: live.show.id, deskId: call.call.deskId, callId: call.call.callId, guest: call.call.guest }} />} /></div>}
         {chatting && <div className="slv-chat-wrap">
           {!broken && <button type="button" className="slv-close" aria-label={t('Close the chat', 'إغلاق المحادثة')} onClick={() => setChatOpen(false)}><X size={18} /></button>}
           <CallChat messages={messages} me="guest" otherName={name} onSend={call.say} autoFocus={chatOpen} translation={translation} />

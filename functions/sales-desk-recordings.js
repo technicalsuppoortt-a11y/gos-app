@@ -1,21 +1,26 @@
 /**
  * Recordings of calls: the sound, and with a picture when the account wants that and the visitor's page said so. They stay
- * in the platform's own Firebase Storage and are deleted after the days the account chose, together with their text.
+ * in the platform's own Firebase Storage and are deleted after the days the account chose, together with their text. Without
+ * a number of days they stay until a manager deletes them.
  *   salesDesks/{tenantId}/recordings/{callId}    who talked when, the text, the summary, and when it goes
  *   storage: salesRecordings/{tenantId}/{callId}/...    the recording, in small parts
  * Both are closed to every browser. The salesperson of the call and the managers get them from here.
+ * A call with a person is recorded in the salesperson's browser. A call with the AI assistant is recorded in the visitor's,
+ * because nobody of the team is there; when a person takes over, the same recording goes on in the browser of that person.
  */
-import { Timestamp } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { callFrom } from './sales-desk-crm.js';
 import { fileOf } from './sales-desk-knowledge.js';
-import { deskFrom, refuse } from './sales-desk-settings.js';
+import { deskFrom, PICTURES, refuse } from './sales-desk-settings.js';
 import { aiOpen, needAi } from './sales-desk-ai-access.js';
 import { askAi, transcribe, writerReady } from './sales-desk-voice.js';
 
 const DAY = 86400_000, MINUTE = 60_000;
 /** A salesperson's page that says nothing for this long has closed. What it sent until then is kept. */
 const SILENT_MS = 3 * MINUTE;
+/** What a visitor's browser may send: a little more than a recording of this length really needs, so nobody can fill the storage. */
+const GUEST = { takes: 6, sound: 700_000, film: 2_500_000, partMs: 4_000, spare: 20, lateMs: 60_000 };
 const MOST_TAKES = 10, MOST_PARTS = 2000, MOST_BYTES = 5_000_000, MOST_TURNS = 3000, TURNS_AT_ONCE = 60;
 const TYPES = ['audio/webm', 'audio/mp4', 'audio/ogg'], FILMS = ['video/webm', 'video/mp4'];
 const isFilm = type => FILMS.includes(type), soundOnly = type => type.replace('video/', 'audio/');
@@ -55,29 +60,44 @@ const shortOf = row => ({ state: row.status, seconds: row.takes.reduce((sum, tak
 /** The recording is complete. If the account wants text, a separate function writes it (writeSalesCallText in index.js). */
 function close(row, desk, texts) {
   const speech = row.turns.some(turn => turn.file), text = desk.recording.text && texts && speech ? 'waiting' : '';
-  return { ...row, status: 'ready', text, talk: talkOf(row.turns), tidyAt: Timestamp.fromMillis(row.startedAt.toMillis() + desk.recording.days * DAY) };
+  const { tidyAt: _, ...kept } = row, people = row.takes.some(take => !take.agent);
+  // Without `tidyAt` nothing ever deletes it by itself.
+  return { ...kept, status: 'ready', text, talk: talkOf(people ? row.turns.filter(turn => !row.takes[turn.take]?.agent) : row.turns), ...(desk.recording.days ? { tidyAt: Timestamp.fromMillis(row.startedAt.toMillis() + desk.recording.days * DAY) } : {}) };
 }
 
-/** What the salesperson's browser and the people who listen later can do. */
-export async function recordingRequest(db, root, uid, input, at, { manager, bucket, limit }) {
+/** What was said in the part with the assistant. Its words are written down during the call already, so they cost nothing more here. */
+function assistantLines(row, talk = []) {
+  const from = row.startedAt.toMillis();
+  return talk.flatMap(line => {
+    const at = Math.max(0, line.at - from), take = row.takes.findLastIndex(item => item.at <= at);
+    if (!row.takes[take]?.agent) return [];
+    // The last words can reach us a little after the sound has ended.
+    const time = Math.min(at, row.takes[take].at + row.takes[take].seconds * 1000);
+    return [{ who: line.from === 'agent' ? 'us' : 'them', at: time, to: time, take, text: line.text }];
+  });
+}
+
+/** What the browser that records and the people who listen later can do. `guest`: the visitor's own key, for the part with the assistant. */
+export async function recordingRequest(db, root, uid, input, at, { manager, bucket, limit, guest = '' }) {
   if (!isKey(input.callId)) throw refuse('invalid-argument', 'gone', 'This call is not available.');
   const callRef = root.collection('calls').doc(input.callId), ref = recordOf(db, root.id, input.callId);
+  const mine = call => (guest ? call.agent === true && call.guestHash === guest && Boolean(call.recordAi) && ['ai', 'waiting', 'ringing'].includes(call.status) : call.repUid === uid && call.status === 'live');
 
   if (input.act === 'start') {
     if (!TYPES.includes(input.type) || input.film && input.film.replace?.('video/', 'audio/') !== input.type) throw wrong();
     return db.runTransaction(async tx => {
       const [saved, deskDoc, before] = await Promise.all([tx.get(callRef), tx.get(root), tx.get(ref)]), call = saved.exists ? callFrom(saved) : null, desk = deskFrom(deskDoc.data());
-      if (!call || call.repUid !== uid || call.status !== 'live') throw refuse('failed-precondition', 'gone', 'This call is not available.');
-      if (call.record !== 'yes' || !desk.recording.on || before.data()?.status === 'ready') throw refuse('failed-precondition', 'no-consent', 'This call may not be recorded.');
-      const row = before.exists ? before.data() : { callId: call.id, tenantId: root.id, repUid: uid, repName: call.repName ?? '', status: 'recording', startedAt: Timestamp.fromMillis(at), takes: [], turns: [], text: '' };
-      if (row.takes.length >= MOST_TAKES) throw refuse('failed-precondition', 'too-many', 'This call may not be recorded.');
+      if (!call || !mine(call)) throw refuse('failed-precondition', 'gone', 'This call is not available.');
+      if (call.record !== 'yes' || !guest && !desk.recording.on || before.data()?.status === 'ready') throw refuse('failed-precondition', 'no-consent', 'This call may not be recorded.');
+      const row = before.exists ? { ...before.data(), ...(guest ? {} : { repUid: uid, repName: call.repName ?? '' }) } : { callId: call.id, tenantId: root.id, repUid: uid, repName: call.repName ?? '', ...(call.agent ? { agentName: call.agentName ?? '' } : {}), status: 'recording', startedAt: Timestamp.fromMillis(at), takes: [], turns: [], text: '' };
+      if (row.takes.length >= (guest ? GUEST.takes : MOST_TAKES)) throw refuse('failed-precondition', 'too-many', 'This call may not be recorded.');
       // `film`: the kind of film their browser can make. A browser that cannot make one still records the sound.
-      const picture = isFilm(input.film) ? call.picture ?? 'none' : 'none';
-      const take = { type: picture === 'none' ? input.type : input.film, at: at - row.startedAt.toMillis(), parts: 0, seconds: 0 };
+      const may = guest ? call.recordAi === 'film' ? 'team' : 'none' : call.agent ? PICTURES[Math.min(PICTURES.indexOf(call.picture ?? 'none'), PICTURES.indexOf(desk.recording.picture))] : call.picture ?? 'none', picture = isFilm(input.film) ? may : 'none';
+      const take = { type: picture === 'none' ? input.type : input.film, at: at - row.startedAt.toMillis(), parts: 0, seconds: 0, ...(guest ? { agent: true } : {}) };
       const next = { ...row, takes: [...row.takes, take], tidyAt: Timestamp.fromMillis(at + SILENT_MS) };
       tx.set(ref, next);
       tx.update(callRef, { recording: shortOf(next) });
-      return { take: row.takes.length, at: take.at, text: desk.recording.text, picture };
+      return { take: row.takes.length, at: take.at, text: !guest && desk.recording.text, picture };
     });
   }
 
@@ -85,7 +105,7 @@ export async function recordingRequest(db, root, uid, input, at, { manager, buck
   if (input.act === 'image') {
     const [call, desk] = (await Promise.all([callRef.get(), root.get()])).map(doc => doc.data() ?? {});
     const file = (desk.items ?? []).some(item => item.url === input.url) && fileOf(bucket, root.id, input.url);
-    if (call.repUid !== uid || call.status !== 'live' || call.record !== 'yes' || !file) throw refuse('failed-precondition', 'gone', 'This picture is not available.');
+    if (!mine(call) || call.record !== 'yes' || !file) throw refuse('failed-precondition', 'gone', 'This picture is not available.');
     const [about] = await file.getMetadata().catch(() => [{}]), type = String(about.contentType ?? '');
     if (!/^image\/(png|jpeg|webp|gif|avif)$/.test(type) || Number(about.size) > MOST_BYTES) throw refuse('failed-precondition', 'gone', 'This picture is not available.');
     return { type, image: (await file.download())[0].toString('base64') };
@@ -98,8 +118,13 @@ export async function recordingRequest(db, root, uid, input, at, { manager, buck
       if (!['us', 'them'].includes(turn?.who) || !isTime(turn.at) || !isTime(turn.to) || turn.to < turn.at) throw wrong();
       return { who: turn.who, at: turn.at, to: turn.to, sound: turn.sound && turn.to - turn.at >= SHORTEST_MS ? bytesOf(turn.sound) : null };
     });
-    const [saved, call, deskDoc] = await Promise.all([ref.get(), callRef.get(), root.get()]), row = saved.data(), desk = deskFrom(deskDoc.data());
-    if (!row || row.repUid !== uid || row.status !== 'recording' || !row.takes[take] || call.data()?.record !== 'yes') throw refuse('failed-precondition', 'no-consent', 'This call may not be recorded.');
+    const [saved, call, deskDoc] = await Promise.all([ref.get(), callRef.get(), root.get()]), row = saved.data(), desk = deskFrom(deskDoc.data()), own = row?.takes[take];
+    if (!own || Boolean(own.agent) !== Boolean(guest) || (guest ? call.data()?.guestHash !== guest : row.repUid !== uid) || row.status !== 'recording' || call.data()?.record !== 'yes') throw refuse('failed-precondition', 'no-consent', 'This call may not be recorded.');
+    if (guest) {
+      const since = at - row.startedAt.toMillis() - own.at;
+      if (sound.length > (isFilm(own.type) ? GUEST.film : GUEST.sound) || n > since / GUEST.partMs + GUEST.spare || input.seconds * 1000 > since + GUEST.lateMs) throw wrong();
+      clean.forEach(turn => { turn.sound = null; });
+    }
     const files = `${folder(root.id, input.callId)}`, first = row.turns.length, wanted = desk.recording.text;
     // The files go first. A record that names a sound always has it.
     await Promise.all([
@@ -110,13 +135,14 @@ export async function recordingRequest(db, root, uid, input, at, { manager, buck
     const kept = await db.runTransaction(async tx => {
       const [now, callNow] = (await Promise.all([tx.get(ref), tx.get(callRef)])).map(doc => doc.data());
       if (!now || callNow?.record !== 'yes') return false;
-      const own = now.takes[take];
+      const saidNow = now.takes[take];
       // The same part sent twice, for example on a slow line, counts once.
-      if (now.status !== 'recording' || n < own.parts) return true;
+      if (now.status !== 'recording' || n < saidNow.parts) return true;
       const takes = now.takes.map((item, index) => (index === take ? { ...item, parts: n + 1, seconds: Math.max(item.seconds, Math.round(input.seconds)) } : item));
       const added = clean.map(({ who, at: from, to, sound: words }, index) => ({ who, at: from, to, take, ...(wanted && words ? { file: `turn-${take}-${n}-${index}` } : {}) }));
       let next = { ...now, takes, turns: [...now.turns, ...added].slice(0, MOST_TURNS), tidyAt: Timestamp.fromMillis(at + SILENT_MS) };
-      if (input.last === true) next = close(next, desk, texts);
+      // When a person has taken over, their browser goes on with this recording.
+      if (input.last === true && !(guest && callNow.status === 'live' && desk.recording.on)) next = close(next, desk, texts);
       tx.set(ref, next);
       tx.update(callRef, { recording: shortOf(next) });
       return true;
@@ -132,8 +158,8 @@ export async function recordingRequest(db, root, uid, input, at, { manager, buck
   if (call.repUid !== uid) await manager();
   if (input.act === 'open') {
     const { takes, talk, text, lines = [], summary = '', next = '', questions = [], objections = [], startedAt, tidyAt, status } = row;
-    const until = status === 'ready' ? tidyAt.toMillis() : 0, canText = stuck(row, at) && await textsAllowed(db, root.id, at);
-    return { status, takes, talk: talk ?? talkOf(row.turns), text, lines, summary, next, questions, objections, startedAt: startedAt.toMillis(), until, canText, repName: row.repName, name: call.visitor?.name ?? '' };
+    const until = status === 'ready' && tidyAt ? tidyAt.toMillis() : 0, canText = stuck(row, at) && await textsAllowed(db, root.id, at);
+    return { status, takes, talk: talk ?? talkOf(row.turns), text, lines, summary, next, questions, objections, startedAt: startedAt.toMillis(), until, canText, before: assistantLines(row, call.talk), repName: row.repName, agentName: row.agentName ?? '', name: call.visitor?.name ?? '' };
   }
   if (input.act === 'sound') {
     const take = row.takes[input.take];
@@ -180,12 +206,12 @@ export async function tidyRecordings(db, { bucket, now = Date.now() }) {
   }
   return due.size;
 }
-/** A new number of days counts for the recordings that are here already too. */
+/** A new number of days counts for the recordings that are here already too. 0: they stay. */
 export async function moveDeletion(db, tenantId, days) {
   const rows = (await db.collection(`salesDesks/${tenantId}/recordings`).where('status', '==', 'ready').select('startedAt').get()).docs;
   for (let from = 0; from < rows.length; from += 400) {
     const batch = db.batch();
-    rows.slice(from, from + 400).forEach(doc => batch.update(doc.ref, { tidyAt: Timestamp.fromMillis(doc.data().startedAt.toMillis() + days * DAY) }));
+    rows.slice(from, from + 400).forEach(doc => batch.update(doc.ref, { tidyAt: days ? Timestamp.fromMillis(doc.data().startedAt.toMillis() + days * DAY) : FieldValue.delete() }));
     await batch.commit();
   }
 }
@@ -260,7 +286,7 @@ export async function coachingRequest(db, root, uid, input, at, { isManager }) {
   const days = [7, 30, 90].includes(input.days) ? input.days : 30, all = await isManager();
   const found = await root.collection('recordings').where('startedAt', '>=', Timestamp.fromMillis(at - days * DAY)).orderBy('startedAt', 'desc').limit(300)
     .select('repUid', 'repName', 'startedAt', 'status', 'talk', 'takes', 'text', 'questions', 'objections').get();
-  const rows = found.docs.map(doc => ({ ...doc.data(), callId: doc.id })).filter(row => row.status === 'ready' && (all || row.repUid === uid));
+  const rows = found.docs.map(doc => ({ ...doc.data(), callId: doc.id })).filter(row => row.status === 'ready' && row.repUid && (all || row.repUid === uid));
   const calls = rows.length ? await db.getAll(...rows.map(row => root.collection('calls').doc(row.callId)), { fieldMask: ['visitor.name', 'result.outcome'] }) : [];
   return {
     all,

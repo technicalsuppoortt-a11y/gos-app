@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  animate, AnimatePresence, LayoutGroup, motion, MotionConfig, useInView, useMotionValue,
+  animate, AnimatePresence, LayoutGroup, motion, useInView, useMotionValue,
   useReducedMotion, useTransform,
 } from 'framer-motion';
 import {
@@ -10,7 +10,7 @@ import {
   Smartphone, Sparkles, Tablet, Type, UserRound, Video,
 } from 'lucide-react';
 import { Editorial, TiltScene } from './CommerceShowcase';
-import { ease, spring, viewport } from './commerceMotion';
+import { ease, spring, useGuaranteedReveal } from './commerceMotion';
 import consultant from '../assets/consultant-portrait.png';
 import type { OfficialLandingCopy } from '../locales';
 
@@ -158,13 +158,13 @@ function Builder({ copy, step, selectStep, block, setBlock, running }: {
   );
 }
 
-function FloatingCard({ order, className, running, children }: {
-  order: number; className: string; running: boolean; children: ReactNode;
+function FloatingCard({ order, className, running, revealed, children }: {
+  order: number; className: string; running: boolean; revealed: boolean; children: ReactNode;
 }) {
   return (
     <motion.div className={className} initial={{ opacity: 0, y: 16, scale: 0.96 }}
-      whileInView={{ opacity: 1, y: 0, scale: 1 }} viewport={viewport}
-      transition={{ duration: 0.58, ease, delay: 0.18 + order * 0.13 }}>
+      animate={revealed ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 16, scale: 0.96 }}
+      transition={{ duration: 0.54, ease, delay: 0.14 + order * 0.1 }}>
       <motion.div className="fb-card" animate={{ y: running ? [0, -4, 0] : 0 }}
         transition={running ? { duration: 5.7 + order * 0.8, repeat: Infinity, ease: 'easeInOut', delay: 0.9 + order * 0.45 } : { duration: 0 }}>
         {children}
@@ -173,19 +173,19 @@ function FloatingCard({ order, className, running, children }: {
   );
 }
 
-function Connector({ running }: { running: boolean }) {
+function Connector({ running, revealed }: { running: boolean; revealed: boolean }) {
   const curve = 'M92 1 C92 60 10 38 10 94';
   return (
     <motion.svg className="fb-connector" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden
       fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <motion.path d={curve} vectorEffect="non-scaling-stroke" initial={{ pathLength: 0 }}
-        whileInView={{ pathLength: 1 }} viewport={viewport} transition={{ delay: 0.62, duration: 0.8, ease }} />
+        animate={{ pathLength: revealed ? 1 : 0 }} transition={{ delay: 0.45, duration: 0.75, ease }} />
       <motion.path d="M3 85 L10 95 L17 85" vectorEffect="non-scaling-stroke" initial={{ opacity: 0 }}
-        whileInView={{ opacity: 1 }} viewport={viewport} transition={{ delay: 1.22 }} />
+        animate={{ opacity: revealed ? 1 : 0 }} transition={{ delay: 1.0 }} />
       {running && <motion.path d={curve} strokeWidth={6} stroke="var(--fb-accent)"
         initial={{ pathLength: 0.001, pathOffset: 0, opacity: 0 }}
         animate={{ pathOffset: [0, 1], opacity: [0, 1, 1, 0] }}
-        transition={{ repeat: Infinity, repeatDelay: 0.9, duration: 2.1, delay: 1.45, ease: 'easeInOut' }} />}
+        transition={{ repeat: Infinity, repeatDelay: 0.9, duration: 2.1, delay: 1.25, ease: 'easeInOut' }} />}
     </motion.svg>
   );
 }
@@ -235,6 +235,7 @@ function Booking({ copy }: { copy: Copy }) {
 function Stage({ copy }: { copy: Copy }) {
   const stage = useRef<HTMLDivElement>(null);
   const inView = useInView(stage);
+  const revealed = useGuaranteedReveal(stage);
   const reduced = useReducedMotion();
   const running = inView && !reduced;
   const [step, setStep] = useState(2);
@@ -245,11 +246,12 @@ function Stage({ copy }: { copy: Copy }) {
       <div ref={stage}>
         <TiltScene className="fb-scene" running={running}>
           <motion.div className="fb-base" initial={{ opacity: 0, scale: 0.96, y: 20 }}
-            whileInView={{ opacity: 1, scale: 1, y: 0 }} viewport={viewport} transition={{ duration: 0.65, ease }}>
+            animate={revealed ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.96, y: 20 }}
+            transition={{ duration: 0.6, ease }}>
             <Builder copy={copy} step={step} selectStep={setStep} block={block} setBlock={setBlock} running={running} />
           </motion.div>
           <div className="fb-rail">
-            <FloatingCard order={0} className="fb-steps" running={running}>
+            <FloatingCard order={0} className="fb-steps" running={running} revealed={revealed}>
               <b className="fb-card-title"><Filter aria-hidden />{copy.stepsTitle}</b>
               {copy.steps.map(({ label }, i) => (
                 <button type="button" key={label} aria-pressed={step === i} onClick={() => { setStep(i); setBlock('booking'); }}>
@@ -259,10 +261,10 @@ function Stage({ copy }: { copy: Copy }) {
                 </button>
               ))}
             </FloatingCard>
-            <Connector running={running} />
+            <Connector running={running} revealed={revealed} />
           </div>
-          <FloatingCard order={1} className="fb-booking" running={running}><Booking copy={copy} /></FloatingCard>
-          <FloatingCard order={2} className="fb-flow" running={running}>
+          <FloatingCard order={1} className="fb-booking" running={running} revealed={revealed}><Booking copy={copy} /></FloatingCard>
+          <FloatingCard order={2} className="fb-flow" running={running} revealed={revealed}>
             {copy.flowStrip.map((label, i) => {
               const Icon = flowIcons[i];
               return (
@@ -285,17 +287,15 @@ function Stage({ copy }: { copy: Copy }) {
   );
 }
 
-export function FunnelsBookingSection(props: Props) {
+export const FunnelsBookingSection = memo(function FunnelsBookingSection(props: Props) {
   return (
-    <MotionConfig reducedMotion="user">
-      <section className="olp-band" id="funnels-booking" aria-labelledby="olp-funnels-title">
-        <div className="lp-container">
-          <div className="fb-layout">
-            <Editorial {...props} section="funnels" icons={featureIcons} />
-            <Stage copy={props.copy} />
-          </div>
+    <section className="olp-band" id="funnels-booking" aria-labelledby="olp-funnels-title">
+      <div className="lp-container">
+        <div className="fb-layout">
+          <Editorial {...props} section="funnels" icons={featureIcons} />
+          <Stage copy={props.copy} />
         </div>
-      </section>
-    </MotionConfig>
+      </div>
+    </section>
   );
-}
+});

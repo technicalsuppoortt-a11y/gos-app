@@ -501,14 +501,62 @@ service cloud.firestore {
     }
 
     // Published funnel websites (public live pages + custom domains)
+    // Ownership helpers intentionally grant platform-wide bypass only to
+    // SUPER_ADMIN / platform_admin (not tenant-scoped ADMIN / Owner).
+    function isSiteTenantAuthorized(tenantId) {
+      let m = settingsMembership(tenantId);
+      return tenantId is string && tenantId != '' && (
+        request.auth.uid == tenantId
+        || 'workspace-' + request.auth.uid == tenantId
+        || settingsOwnsTenant(tenantId)
+        || (settingsMemberActive(m)
+          && m.get('active', exists(settingsTeamPath(tenantId))) == true
+          && !(m.get('role', '') in ['Viewer', 'viewer'])
+          && (settingsOwnerRole(m)
+            || m.get('permissions', []).hasAny(['*', 'funnels', 'forms', 'websites'])
+            || m.get('allowedModules', []).hasAny(['*', 'funnels', 'forms', 'websites'])))
+      );
+    }
+    function canCreateSite() {
+      let roles = settingsRoles();
+      let isSuper = roles.hasAny(['SUPER_ADMIN', 'super_admin', 'platform_admin'])
+        && !roles.hasAny(['PLATFORM_SUPPORT', 'PLATFORM_FINANCE']);
+      let isWorker = !roles.hasAny(['CUSTOMER', 'AFFILIATE', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']);
+      let tenantId = request.resource.data.get('tenantId', '');
+      return !isGlobalViewer() && (
+        isSuper
+        || (isWorker && (
+          (tenantId is string && tenantId != '')
+            ? (isSiteTenantAuthorized(tenantId) && request.resource.data.get('ownerUid', '') in ['', request.auth.uid])
+            : request.resource.data.get('ownerUid', '') == request.auth.uid
+        ))
+      );
+    }
+    function canWriteExistingSite() {
+      let roles = settingsRoles();
+      let isSuper = roles.hasAny(['SUPER_ADMIN', 'super_admin', 'platform_admin'])
+        && !roles.hasAny(['PLATFORM_SUPPORT', 'PLATFORM_FINANCE']);
+      let isWorker = !roles.hasAny(['CUSTOMER', 'AFFILIATE', 'PLATFORM_SUPPORT', 'PLATFORM_FINANCE']);
+      let tenantId = resource.data.get('tenantId', '');
+      return !isGlobalViewer() && (
+        isSuper
+        || (isWorker && (resource.data.get('ownerUid', '') == request.auth.uid || isSiteTenantAuthorized(tenantId)))
+      );
+    }
     match /published_sites/{funnelId} {
       allow read: if true;
-      allow write: if accountAvailable() && !platformStaff() && !customerAccount() && !affiliateAccount() && !isGlobalViewer();
+      allow create: if settingsAccount() && canCreateSite();
+      allow update: if settingsAccount() && canWriteExistingSite()
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerUid', 'tenantId']) || settingsSuperAdmin());
+      allow delete: if settingsAccount() && canWriteExistingSite();
     }
 
     match /site_domains/{host} {
       allow read: if true;
-      allow write: if accountAvailable() && !platformStaff() && !customerAccount() && !affiliateAccount() && !isGlobalViewer();
+      allow create: if settingsAccount() && canCreateSite();
+      allow update: if settingsAccount() && canWriteExistingSite()
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerUid', 'tenantId']) || settingsSuperAdmin());
+      allow delete: if settingsAccount() && canWriteExistingSite();
     }
 
     // Multi-tier Domain Provider & Registrar Collections (managed server-side via domainProvider callable)
@@ -765,7 +813,7 @@ service cloud.firestore {
       match /{collectionName}/{id} {
         allow read: if (featureAdmin() || (tenant(tenantId) && canRead(tenantId, collectionName))) && (collectionName != 'copilotConversations' || resource.data.actorId == request.auth.uid) && collectionName in ['products', 'calendars', 'bookings', 'contacts', 'leads', 'pipelines', 'conversations', 'messages', 'workflows', 'workflowRuns', 'scheduledActions', 'knowledge', 'templates', 'discounts', 'transactions', 'orders', 'checkoutRequests', 'events', 'integrations', 'auditLogs', 'assets', 'domains', 'copilotConversations', 'userTemplates', 'files', 'mediaStorage', 'handoffLogs', 'aiUsage', 'modelAllocations'];
         allow create, update, delete: if (
-          collectionName in ['knowledge', 'auditLogs'] && id != 'emailProvider' && tenantStaffWrite(tenantId, ['*', 'settings', 'follow-up']) ||
+          collectionName == 'knowledge' && id != 'emailProvider' && tenantStaffWrite(tenantId, ['*', 'settings', 'follow-up']) ||
           collectionName == 'integrations' && id != 'emailProvider' && tenantSensitiveSettingsWrite(tenantId, ['*', 'settings:integrations', 'settings']) ||
           collectionName == 'calendars' && tenantStaffWrite(tenantId, ['*', 'booking']) ||
           collectionName in ['leads', 'contacts', 'pipelines'] && (tenantStaffWrite(tenantId, ['*', 'crm']) || (collectionName == 'contacts' && tenantStaffWrite(tenantId, ['*', 'contacts']))) ||
@@ -793,8 +841,8 @@ service cloud.firestore {
       allow read: if signedIn() || platformTeamCan(['templates']);
       allow write: if !isViewer(workspaceId) && !isGlobalViewer() && (featureAdmin() || superAdmin() || (signedIn() && !customerAccount() && (request.auth.uid == workspaceId || tenant(workspaceId))));
       match /privateIntegrations/{integrationId} {
-        allow read: if featureAdmin() || superAdmin() || (signedIn() && !customerAccount() && (request.auth.uid == workspaceId || tenant(workspaceId)));
-        allow write: if !isViewer(workspaceId) && !isGlobalViewer() && (featureAdmin() || superAdmin() || (signedIn() && !customerAccount() && (request.auth.uid == workspaceId || tenant(workspaceId))));
+        allow read: if settingsSuperAdmin() || (signedIn() && !customerAccount() && (request.auth.uid == workspaceId || isWorkspaceOwner(workspaceId)));
+        allow write: if settingsSuperAdmin() || (signedIn() && !customerAccount() && !isViewer(workspaceId) && !isGlobalViewer() && (request.auth.uid == workspaceId || isWorkspaceOwner(workspaceId)));
       }
       match /business_assets/{assetId} {
         function isOwnerAdmin() {

@@ -2,8 +2,10 @@
 import { callBackend } from '../../backend/firebase';
 import type { Language } from '../../store/slices/uiSlice';
 import { browserStorage } from '../../utils/browserStorage';
+import type { BookingNews } from './bookingInCall';
 import { randomKey } from './callStore';
 import type { AgentLink } from './agentVoice';
+import type { FaceLook } from './AgentFace';
 import type { TrackingIds } from './callTracking';
 import { LAST_CALL } from './saleLink';
 import { hearTime } from './serverClock';
@@ -15,16 +17,17 @@ export type DeskFallback = { kind: 'details' } | { kind: 'booking'; slug: string
 export type PageFilm = { kind: 'drawing' | 'ready' | 'own'; url: string; poster: string; wide: boolean; seconds: number; name: string };
 /** What the page with movement shows besides the button. Without it the visitor gets the quiet page. */
 export type PageLook = { explainer: boolean; phone: boolean; film?: PageFilm };
+export type Recorded = { /** 0: until somebody deletes it. */ days: number; text: boolean; picture?: 'team' | 'all'; /** Nobody asks: they read it next to the button, and starting the call is their yes. */ told?: boolean };
 export type PublicDesk = {
   id: string; name: string; logoUrl: string; color: string; language: Language; headline: string;
   contact: 'none' | 'optional' | 'required'; waitSeconds: number; fallbacks: DeskFallback[];
   /** Only when the AI assistant can take a call now. `first`: it answers before the team does. */
   /** `voice`: whose voice it is, because that company hears the visitor. */
-  agent?: { name: string; first: boolean; voice?: VoiceName };
+  agent?: { name: string; first: boolean; voice?: VoiceName; /** How it looks. Without it: a circle with its first letter. */ face?: FaceLook; /** What a call with it may record. A person can take such a call over, so this also covers what the account records then. */ recording?: Recorded };
   /** The account offers a call to people who just sent one of its forms. */
   afterForm?: boolean;
   /** Calls may be recorded. `picture`: with a picture too, of what is shown and the team, or of the visitor's camera as well. `text`: OpenAI also writes down what was said. */
-  recording?: { days: number; text: boolean; picture?: 'team' | 'all'; /** Nobody asks: they read it next to the button, and starting the call is their yes. */ told?: boolean };
+  recording?: Recorded;
   /** A colleague of the salesperson may listen to the call. */
   listening?: boolean;
   /** Whose AI may translate the chat, when the visitor's or the salesperson's browser can't do it itself. */
@@ -116,6 +119,10 @@ export function agentLink(call: SavedCall, voice?: VoiceName): AgentLink {
 }
 export const checkCall = (call: SavedCall, visitor?: Visitor) =>
   ask<CallAnswer>('check', { deskId: call.deskId, callId: call.callId, guest: call.guest, ...(visitor ? { visitor } : {}) });
+/** The visitor's browser records a call with the assistant, and only its own call. */
+export const recordCall = <T>(call: SavedCall, act: 'start' | 'image' | 'part', data: object) => ask<T>('record', { act, deskId: call.deskId, callId: call.callId, guest: call.guest, ...data });
+/** The salesperson, or the assistant, sees how far they are with the calendar. */
+export const tellPicking = (call: SavedCall, news: BookingNews) => void ask('picking', { deskId: call.deskId, callId: call.callId, guest: call.guest, ...news }).catch(() => undefined);
 /** Yes or no to recording. A no after a yes deletes what was recorded. */
 export const answerRecording = (call: SavedCall, yes: boolean) => ask<{ ok: true }>('consent', { deskId: call.deskId, callId: call.callId, guest: call.guest, yes });
 export const translateLine = (call: SavedCall, id: string, to: Language) => ask<{ text: string }>('translate', { deskId: call.deskId, callId: call.callId, guest: call.guest, id, to });

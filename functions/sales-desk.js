@@ -20,15 +20,16 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions';
 import { checkPlatformTool } from './platform-tools.js';
 import { availability, deskOpen, MANAGER_SILENT_MS, MEETING_PATIENCE_MS, OPEN_STATUSES, routeCalls } from './sales-desk-routing.js';
-import { cleanSettings, cleanSlug, deskDefaults, deskFrom, LANGUAGES, PICTURES, publicDesk, refuse, text, timezone } from './sales-desk-settings.js';
+import { cleanSettings, cleanSlug, deskDefaults, deskFrom, LANGUAGES, PICTURES, publicDesk, recordingLevel, agentPicture, refuse, text, timezone } from './sales-desk-settings.js';
 import { callFrom, fromStore, syncCrm } from './sales-desk-crm.js';
 import { linkSale } from './sales-desk-links.js';
-import { chargeCall, limitsFor, monthOf, usageOf } from './sales-desk-limits.js';
+import { chargeCall, countTest, limitsFor, monthOf, testsRef, usageOf } from './sales-desk-limits.js';
 import { syncTeam, takesPlace } from './sales-desk-team.js';
 import { actAs, addTalk, agentFrom, cleanAgent, cleanTalk, instructions, resultOf, toolsFor } from './sales-desk-agent.js';
 import { closeVoice, needsOffer, openVoice } from './sales-desk-voice.js';
 import { draftAnswers } from './sales-desk-answers.js';
 import { suggestionRequest } from './sales-desk-suggestions.js';
+import { facesRequest } from './sales-desk-faces.js';
 import { askForFilm } from './sales-desk-films.js';
 import { guideBrief, guideTexts, itemTextRequest, platformGuide, sellsPlatform } from './sales-desk-knowledge.js';
 import { alertsRequest, alertTeam } from './sales-desk-alerts.js';
@@ -59,11 +60,11 @@ const visitorView = call => ({
   // With the AI assistant: whether a person is being asked to join, or nobody could.
   ...(call.agent ? { agent: true, handoff: call.status === 'waiting' || call.status === 'ringing' ? 'calling' : call.handoff ?? '' } : {}),
   // The question about recording and its answer, whether a colleague may listen, and a manager who joined for everyone to see.
-  ...(call.record ? { record: call.record } : {}), ...(call.picture ? { picture: call.picture } : {}), ...(call.told ? { told: true } : {}), ...(call.mayListen ? { mayListen: true } : {}), ...(call.translate ? { translate: call.translate } : {}), team: call.team?.guestRoom ? { name: call.team.name, room: call.team.guestRoom } : null,
+  ...(call.record ? { record: call.record } : {}), ...(call.picture ? { picture: call.picture } : {}), ...(call.recordAi ? { recordAi: call.recordAi } : {}), ...(call.told ? { told: true } : {}), ...(call.mayListen ? { mayListen: true } : {}), ...(call.translate ? { translate: call.translate } : {}), team: call.team?.guestRoom ? { name: call.team.name, room: call.team.guestRoom } : null,
 });
 const VIEW_FIELDS = ['status', 'reason', 'position', 'repUid', 'repName', 'expiresAt', 'handoff', 'record', 'team'];
 /** The most AI calls one account can have at the same moment. */
-const FORM_LIFE_MS = 24 * 3600_000, TRY_MS = 5 * 60_000, MOST_AI_CALLS = 10, MOST_PASSES = 12, MOST_KNOWLEDGE = 60, KNOWLEDGE_LETTERS = 100_000;
+const FORM_LIFE_MS = 24 * 3600_000, MOST_AI_CALLS = 10, MOST_PASSES = 12, MOST_KNOWLEDGE = 60, KNOWLEDGE_LETTERS = 100_000;
 
 const shiftCache = new Map();
 /** Working hours come from the team list the account already keeps. They change rarely, so they are read every 30 seconds at most. */
@@ -235,7 +236,7 @@ async function rateLimit(tx, root, name, { device, ip }, now, { perDevice, perAd
     if (row.count > row.most) throw new HttpsError('resource-exhausted', 'Too many tries. Please wait and try again.', { reason: 'too-many', minutes: Math.ceil((saved.from + minutes * 60_000 - now) / 60_000) });
     return row;
   });
-  return write => rows.forEach(({ ref, from, count }) => write.set(ref, { from, count, expiresAt: Timestamp.fromMillis(now + 86400_000) }));
+  return write => rows.forEach(({ ref, from, count }) => write.set(ref, { from, count, expiresAt: Timestamp.fromMillis(Math.max(now + 86400_000, from + minutes * 60_000)) }));
 }
 
 function cleanVisitor(input = {}) {
@@ -307,7 +308,7 @@ async function knowledgeOf(db, tenantId, desk, now) {
   const cached = knowledgeCache.get(tenantId), fresh = cached && now - cached.at < 60_000 && now >= cached.at;
   const [texts, guide] = await Promise.all([
     // Copied texts, and one for each file of the sales folder that was read. What nobody has checked yet does not count.
-    fresh ? cached.texts : db.collection(`salesDesks/${tenantId}/knowledge`).limit(MOST_KNOWLEDGE * 2).get().then(({ docs }) => docs.map(doc => doc.data()).filter(row => !row.draft)),
+    fresh ? cached.texts : db.collection(`salesDesks/${tenantId}/knowledge`).limit(MOST_KNOWLEDGE * 2).get().then(({ docs }) => docs.map(doc => doc.data()).filter(row => !row.draft && !row.off)),
     desk.agent.platform ? platformGuide(db, desk.adminId ?? '', now) : null,
   ]);
   if (!fresh) knowledgeCache.set(tenantId, { at: now, texts });
@@ -370,7 +371,7 @@ async function agentRequest({ db, input, at }) {
     people: input.act === 'call_person' && (await teamState(db, tenantId, desk, at)).state !== 'away',
   });
   const patch = {
-    ...(done.screen ? { screen: done.screen } : {}), ...(done.shown ? { seen: FieldValue.arrayUnion(done.shown.title) } : {}),
+    ...(done.screen ? { screen: done.screen, ...(done.screen.kind === 'booking' ? { picking: FieldValue.delete() } : {}) } : {}), ...(done.shown ? { seen: FieldValue.arrayUnion(done.shown.title) } : {}),
     ...(done.shown?.what ? { shown: { ...call.shown, [done.shown.what]: done.shown.title } } : {}),
     ...(done.visitor ? { visitor: { ...call.visitor, ...done.visitor } } : {}), ...(done.notes ? { notes: { ...call.notes, ...done.notes } } : {}),
     ...(done.wanted ? { handoff: 'nobody' } : {}),
@@ -444,7 +445,9 @@ export async function publicSalesCallRequest(request, { db, now = Date.now, mail
     const { limits, stop, ai } = await usageOf(db, tenantId, settings, at), agent = input.agent === true;
     if (agent && (!settings.agent.on || ai.stop)) return { callId: '', deskId: tenantId, status: 'ended', reason: 'closed' };
     // Never more than the page has said: one that only spoke of the sound gets a recording of the sound.
-    const picture = PICTURES[Math.min(limits.video ? PICTURES.indexOf(settings.recording.picture) : 0, Math.max(0, PICTURES.indexOf(input.picture)))];
+    const { recording } = settings, wanted = agent ? agentPicture(recording) : recording.picture;
+    const picture = PICTURES[Math.min(limits.video ? PICTURES.indexOf(wanted) : 0, Math.max(0, PICTURES.indexOf(input.picture)))];
+    const recordAi = !agent || recording.ai === 'none' ? '' : recording.ai === 'film' && picture !== 'none' ? 'film' : 'sound', recorded = recording.on || Boolean(recordAi);
     const callId = randomBytes(20).toString('hex'), translate = !agent && settings.translate.on ? await translatorName(db, tenantId, at) : '';
     const { result, desk, calls } = await onDesk(db, tenantId, at, async state => {
       const mine = state.calls.find(call => call.deviceHash === hash(device) && Boolean(call.agent) === agent);
@@ -468,7 +471,7 @@ export async function publicSalesCallRequest(request, { db, now = Date.now, mail
         ...(meeting ? { meeting: { id: meeting.id, start: meeting.start, service: meeting.service }, wanted: meeting.repUid ?? '' } : {}),
         // What the page told this visitor before they called holds for the whole call.
         // A page that did not say it is recorded, for example one that was open before the setting changed, still asks.
-        ...(!state.desk.recording.on ? {} : !state.desk.recording.ask && input.told === true ? { record: 'yes', told: true, recordAt: Timestamp.fromMillis(at) } : { record: 'ask' }), ...(state.desk.recording.on && picture !== 'none' ? { picture } : {}), ...(state.desk.listening.on ? { mayListen: true } : {}), ...(translate ? { translate } : {}),
+        ...(!recorded ? {} : !recording.ask && input.told === true ? { record: 'yes', told: true, recordAt: Timestamp.fromMillis(at) } : { record: 'ask' }), ...(recorded && picture !== 'none' ? { picture } : {}), ...(recordAi ? { recordAi } : {}), ...(recorded && !recording.on ? { recordTeam: false } : {}), ...(state.desk.listening.on ? { mayListen: true } : {}), ...(translate ? { translate } : {}),
       });
       if (meeting) state.write(write => write.set(root.collection('meetings').doc(meeting.id), { callId, joinedAt: Timestamp.fromMillis(at) }, { merge: true }));
       return { callId };
@@ -487,6 +490,12 @@ export async function publicSalesCallRequest(request, { db, now = Date.now, mail
     return translateMessage(db, { tenantId: input.deskId, input, guest: input.guest, at });
   }
   if (input.operation === 'agreement') return agreementRequest(db, input, at, { mail, origin });
+
+  // A call with the assistant is recorded in the visitor's own browser, because nobody of the team is there. It can only add to its own call.
+  if (input.operation === 'record') {
+    if (!validId(input.deskId) || !isKey(input.callId) || !isKey(input.guest) || !['start', 'part', 'image'].includes(input.act)) throw refuse('invalid-argument', 'reload', 'Reload the page and try again.');
+    return recordingRequest(db, db.doc(`salesDesks/${input.deskId}`), '', input, at, { guest: hash(input.guest), bucket: bucket() });
+  }
 
   // Yes or no to recording. A no after a yes stops it, and what was recorded until then is deleted.
   if (input.operation === 'consent') {
@@ -513,6 +522,14 @@ export async function publicSalesCallRequest(request, { db, now = Date.now, mail
     if (!validId(input.deskId) || !isKey(input.callId) || !isKey(input.guest)) throw refuse('invalid-argument', 'reload', 'Reload the page and try again.');
     const [call, tracking] = await Promise.all([db.doc(`salesDesks/${input.deskId}/calls/${input.callId}`).get(), trackingOf(db, input.deskId, at)]);
     return call.data()?.guestHash === hash(input.guest) && tracking ? { tracking, ...resultsOf(call.data()) } : { talked: false, sales: [] };
+  }
+
+  // How far the visitor is with the calendar on their screen, for the salesperson. The booking itself comes from the booking page.
+  if (input.operation === 'picking') {
+    if (!validId(input.deskId) || !isKey(input.callId) || !isKey(input.guest) || !['choosing', 'form', 'booked', 'cancelled'].includes(input.step)) throw refuse('invalid-argument', 'reload', 'Reload the page and try again.');
+    const ref = db.doc(`salesDesks/${input.deskId}/calls/${input.callId}`), call = (await ref.get()).data(), start = typeof input.start === 'string' && Number.isFinite(Date.parse(input.start)) ? new Date(input.start).toISOString() : '';
+    if (call?.guestHash === hash(input.guest) && OPEN_STATUSES.includes(call.status) && (call.picking?.step !== input.step || call.picking.start !== (start || undefined))) await ref.update({ picking: { step: input.step, at, ...(start ? { start } : {}) } });
+    return { ok: true };
   }
 
   // Sent by the checkout or booking page in the browser that made the call.
@@ -646,7 +663,7 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
       const full = limits.reps !== null && taking >= limits.reps;
       const name = text(input.name, 80, 'name') || mine?.name || user.name || user.email || '';
       await root.collection('reps').doc(uid).set({ uid, name, email: user.email || '', ...(mine ? {} : { status: 'offline', receiving: !full, share: null, turn: 0, createdAt: Timestamp.fromMillis(at) }), ...(mine && full ? { receiving: false } : {}), ...(mine?.fresh ? { fresh: false } : {}) }, { merge: true });
-      return { deskId: tenantId, full, closed: closed.length ? await manager().then(() => closed, () => []) : [], texts: await textsAllowed(db, tenantId, at), video: limits.video, translator: await translatorName(db, tenantId, at), usage: { used, minutes: limits.minutes, reps: limits.reps, price: limits.price?.customer_charge ?? 0, currency: (limits.price ?? limits.aiPrice)?.currency ?? '', balance, stop, ai } };
+      return { deskId: tenantId, full, closed: closed.length ? await manager().then(() => closed, () => []) : [], texts: await textsAllowed(db, tenantId, at), video: limits.video, translator: await translatorName(db, tenantId, at), usage: { used, minutes: limits.minutes, reps: limits.reps, price: limits.price?.customer_charge ?? 0, currency: (limits.price ?? limits.aiPrice)?.currency ?? '', balance, stop, ai: { ...ai, tryUsed: (await testsRef(db, tenantId).get()).data()?.used ?? 0 } } };
     }
     case 'accept': {
       if (!isKey(input.callId)) throw refuse('invalid-argument', 'gone', 'This call is no longer waiting.');
@@ -688,6 +705,8 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
       const ref = root.collection('calls').doc(input.callId), [saved, deskDoc] = await Promise.all([ref.get(), root.get()]);
       const call = saved.exists ? callFrom(saved) : null, title = text(input.title, 120, 'title');
       if (!call || call.repUid !== uid || call.status !== 'live') throw refuse('failed-precondition', 'gone', 'This call is not available.');
+      // A calendar that comes on their screen starts from the beginning.
+      if (input.calendar === true) await ref.update({ picking: FieldValue.delete() });
       if (call.shown?.[input.what] === title) return { ok: true };
       await ref.set({ shown: { [input.what]: title } }, { merge: true });
       await syncCrm(db, tenantId, deskFrom(deskDoc.data()), call, at, shownForCrm(input.what, title));
@@ -757,49 +776,65 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
       const { slug, ...values } = input.settings ?? {};
       const saved = Object.keys(values).length ? cleanSettings(values) : {}, address = slug === undefined ? null : cleanSlug(slug);
       if (!address && !Object.keys(saved).length) throw refuse('invalid-argument', 'settings', 'Nothing to save.');
-      let days = 0;
+      let days = null;
       await db.runTransaction(async tx => {
         const link = address ? db.doc(`salesDeskLinks/${address}`) : null, taken = link ? await tx.get(link) : null, before = (await tx.get(root)).data() ?? {};
         // Recording and listening need the team's agreement, and in some countries the works council's. A manager says so by name.
         const confirmed = { ...before.confirmed }, was = deskFrom(before).recording;
         // A yes to recording the sound is not a yes to recording more.
-        if (saved.recording && PICTURES.indexOf(saved.recording.picture) > PICTURES.indexOf(was.picture)) Object.assign(confirmed, { recording: null, told: null });
+        if (saved.recording && recordingLevel(saved.recording) > recordingLevel(was)) Object.assign(confirmed, { recording: null, told: null });
         for (const what of ['recording', 'listening'].filter(name => saved[name])) {
-          if (!saved[what].on) confirmed[what] = null;
+          if (what === 'recording' ? !recordingLevel(saved.recording) : !saved[what].on) confirmed[what] = null;
           else if (!confirmed[what] && input.confirm !== true) throw refuse('failed-precondition', 'confirm', 'Confirm first that your team and the law allow this.');
           else confirmed[what] ??= { uid, name: user.name || user.email || '', at: new Date(at).toISOString() };
         }
         // Recording without a question needs a yes of its own: in some countries telling people is not enough.
         if (saved.recording) {
-          if (!saved.recording.on || saved.recording.ask) confirmed.told = null;
+          if (!recordingLevel(saved.recording) || saved.recording.ask) confirmed.told = null;
           else if (!confirmed.told && input.confirmTold !== true) throw refuse('failed-precondition', 'confirm', 'Confirm first that the law allows this.');
           else confirmed.told ??= { uid, name: user.name || user.email || '', at: new Date(at).toISOString() };
         }
-        days = saved.recording && saved.recording.days !== deskFrom(before).recording.days ? saved.recording.days : 0;
+        days = saved.recording && saved.recording.days !== deskFrom(before).recording.days ? saved.recording.days : null;
         if (taken?.exists && taken.data().tenantId !== tenantId) throw refuse('already-exists', 'slug-taken', 'This address is already used. Choose another one.');
         // Earlier addresses keep working, because they may already be printed in ads.
         if (link && !taken.exists) tx.set(link, { tenantId, createdAt: new Date(at).toISOString() });
         tx.set(root, { ...saved, ...(saved.recording || saved.listening ? { confirmed } : {}), ...(address ? { slug: address } : {}), updatedAt: new Date(at).toISOString(), updatedBy: uid }, { merge: true });
       });
-      if (days) await moveDeletion(db, tenantId, days);
+      if (days !== null) await moveDeletion(db, tenantId, days);
       return { ok: true };
     }
     // The account's Knowledge Base lives in another service that needs a signed-in person, so its texts are copied here for the assistant.
     case 'knowledge': {
       await manager();
-      const { save, keep, open } = input, files = root.collection('knowledge');
+      const { save, keep, open, use, skip } = input, files = root.collection('knowledge');
       if (open !== undefined) { if (!validId(open)) throw refuse('invalid-argument', 'knowledge', 'This text could not be opened.'); return { text: (await files.doc(open).get()).data()?.text ?? '' }; }
       if (save) {
         const row = { id: text(save.id, 150, 'knowledge'), name: text(save.name, 200, 'knowledge'), text: String(save.text ?? '').trim().slice(0, KNOWLEDGE_LETTERS) };
         if (!validId(row.id) || !row.text) throw refuse('invalid-argument', 'knowledge', 'This text could not be copied.');
-        await files.doc(row.id).set({ ...row, at: new Date(at).toISOString() });
+        await files.doc(row.id).set({ ...row, at: new Date(at).toISOString() }, { merge: true });
       }
       if (keep) {
         if (!Array.isArray(keep) || keep.length > MOST_KNOWLEDGE) throw refuse('invalid-argument', 'knowledge', `Copy up to ${MOST_KNOWLEDGE} texts.`);
         const docs = (await files.get()).docs.filter(doc => !doc.data().item), left = docs.filter(doc => keep.includes(doc.id));
         await Promise.all(docs.filter(doc => !keep.includes(doc.id)).map(doc => doc.ref.delete()));
-        await root.set({ knowledge: { at: new Date(at).toISOString(), texts: left.map(doc => ({ id: doc.id, name: doc.data().name, letters: doc.data().text.length })) } }, { merge: true });
+        await root.set({ knowledge: { at: new Date(at).toISOString(), texts: left.map(doc => ({ id: doc.id, name: doc.data().name, letters: doc.data().text.length, ...(doc.data().off ? { off: true } : {}) })) } }, { merge: true });
         knowledgeCache.delete(tenantId);
+      }
+      // A text that is switched off stays here, but the assistant never sees it.
+      if (use) {
+        if (!validId(use.id) || typeof use.on !== 'boolean') throw refuse('invalid-argument', 'knowledge', 'This text could not be changed.');
+        await db.runTransaction(async tx => {
+          const [saved, about] = await Promise.all([tx.get(files.doc(use.id)), tx.get(root)]);
+          if (!saved.exists || saved.data().item) throw refuse('not-found', 'knowledge', 'This text is not here any more.');
+          tx.update(saved.ref, { off: !use.on });
+          tx.set(root, { knowledge: { texts: (about.data().knowledge?.texts ?? []).map(({ off: _, ...row }) => (row.id === use.id ? { ...row, ...(use.on ? {} : { off: true }) } : { ...row, ...(_ ? { off: true } : {}) })) } }, { merge: true });
+        });
+        knowledgeCache.delete(tenantId);
+      }
+      // Files of the Knowledge Base that a manager took away from the assistant. They are not copied again by themselves.
+      if (skip) {
+        if (!Array.isArray(skip) || skip.length > 300 || skip.some(row => !validId(row?.id))) throw refuse('invalid-argument', 'knowledge', 'This text could not be changed.');
+        await root.set({ knowledge: { skip: skip.map(row => ({ id: row.id, name: String(row.name ?? '').slice(0, 200) })) } }, { merge: true });
       }
       return { ok: true };
     }
@@ -829,6 +864,11 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
       });
       return { added: drafts.length };
     }
+    // Faces an account once had drawn. The realistic people of the platform come with the website.
+    case 'faces': {
+      await manager();
+      return facesRequest(root, input, { bucket: bucket() });
+    }
     // Talking to the assistant before it is switched on. Nothing is saved and nobody rings.
     case 'tryAgent': {
       await manager();
@@ -837,10 +877,11 @@ export async function salesDeskRequest(request, { db, workspace, now = Date.now,
       if (input.act !== 'join') return actAs(desk, tenantId, call, input.act, input.args, { texts: input.act === 'look_up' ? await knowledgeOf(db, tenantId, desk, at) : [] });
       const first = await needsOffer(db, input.offer, at);
       if (first) return first;
-      await db.runTransaction(async tx => { (await rateLimit(tx, root, 'try', { device: tenantId }, at, { perDevice: 30, minutes: 24 * 60 }))(tx); });
-      const until = at + TRY_MS;
-      const { way } = await openVoice(db, { tenantId, instructions: instructions(desk, call, at, await platformBrief(db, desk, at)), tools: toolsFor(desk), agent: desk.agent, offer: input.offer, who: hash(uid), now: at, until });
-      return { ...way, endsAt: until };
+      const { tryMinutes, tryTimes } = await limitsFor(db, tenantId, adminId, at, true);
+      if (!tryMinutes) throw refuse('failed-precondition', 'try-off', 'The platform has switched off the test.');
+      const { until, tests, undo } = await countTest(db, tenantId, input.test, { tryMinutes, tryTimes }, at);
+      const { way } = await openVoice(db, { tenantId, instructions: instructions(desk, call, at, await platformBrief(db, desk, at)), tools: toolsFor(desk), agent: desk.agent, offer: input.offer, who: hash(uid), now: at, until }).catch(async error => { await undo(); throw error; });
+      return { ...way, endsAt: until, tests };
     }
     case 'saveRep': {
       await manager();

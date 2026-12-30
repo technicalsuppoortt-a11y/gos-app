@@ -1,8 +1,14 @@
 /* Direction belongs to the document; native flex/grid flow mirrors naturally. */
-/* Preserve the Users Management surface while updating all other Arabic UI. */
-html:not(:has(.ob-admin)) :is([lang="ar"], [dir="rtl"], [lang="ar"] *, [dir="rtl"] *),
-html[dir="rtl"]:not(:has(.ob-admin)) :not([lang="en"], [lang="en"] *) {
-  font-family: "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+/* Keep the Users Management exception on the root. A :has() ancestor in
+   the font selectors invalidates every descendant when a demo updates. */
+html:not(:has(.ob-admin)) {
+  --ui-arabic-font-enabled: 1;
+}
+@container style(--ui-arabic-font-enabled: 1) {
+  html:root :is([lang="ar"], [dir="rtl"], [lang="ar"] *, [dir="rtl"] *),
+  html:root[dir="rtl"] :not([lang="en"], [lang="en"] *) {
+    font-family: "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+  }
 }
 html[dir="rtl"] .layout-sidebar,
 html[dir="rtl"] .layout-mobile-sidebar,

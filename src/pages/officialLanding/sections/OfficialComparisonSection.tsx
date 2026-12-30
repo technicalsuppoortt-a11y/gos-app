@@ -1,12 +1,18 @@
-import React, { useMemo } from 'react';
+import React, { memo, useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, Check, Crown, Globe, ShieldCheck } from 'lucide-react';
 import type { OfficialLandingCopy } from '../locales';
+import { ease, useGuaranteedReveal } from './commerceMotion';
 
-export const OfficialComparisonSection: React.FC<{
+export const OfficialComparisonSection = memo(function OfficialComparisonSection({
+  copy,
+  onStartNow,
+}: {
   copy: OfficialLandingCopy['compare'];
   onStartNow: () => void;
-}> = ({ copy, onStartNow }) => {
+}) {
+  const shellRef = useRef<HTMLDivElement>(null);
+  const revealed = useGuaranteedReveal(shellRef);
   const totalOtherMonthly = useMemo(
     () => copy.rows.reduce((sum, row) => sum + row.monthlyUsd, 0),
     [copy.rows],
@@ -21,11 +27,11 @@ export const OfficialComparisonSection: React.FC<{
     <section className="olp-cmp-section" id="compare" aria-labelledby="olp-cmp-title">
       <div className="lp-container">
         <motion.div
+          ref={shellRef}
           className="olp-cmp-shell"
           initial={{ opacity: 0, y: 22 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 'some' }}
-          transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+          animate={revealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 22 }}
+          transition={{ duration: 0.5, ease }}
         >
           <div className="olp-cmp-head">
             <span className="lp-badge lp-badge--light">{copy.badge}</span>
@@ -41,7 +47,7 @@ export const OfficialComparisonSection: React.FC<{
                 <div role="columnheader">{copy.colOther}</div>
                 <div role="columnheader" style={{ textAlign: 'center' }}>
                   <span className="olp-cmp-brand-pill">
-                    <img src="/upclick-mark.svg" alt="" width={16} height={17} />
+                    <img src="/upclick-mark.svg" alt="" width={16} height={17} loading="lazy" decoding="async" />
                     <span dir="ltr">{copy.colPlatform}</span>
                   </span>
                 </div>
@@ -133,4 +139,4 @@ export const OfficialComparisonSection: React.FC<{
       </div>
     </section>
   );
-};
+});

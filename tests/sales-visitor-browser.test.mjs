@@ -221,8 +221,8 @@ try {
     await sara.ask('decline', { callId: id });
     await waiting.getByRole('heading', { name: 'Everyone is busy right now' }).waitFor();
     await shot(waiting, 'v14-options-en');
-    await waiting.getByRole('link', { name: /Pick a time/ }).click();
-    await waiting.waitForURL('**/book/intro-call');
+    await waiting.getByRole('region', { name: 'Pick a time' }).scrollIntoViewIfNeeded();
+    { const frame = waiting.locator('.slv-inplace iframe'); await frame.waitFor(); assert.match(await frame.getAttribute('src'), /^\/book\/intro-call\?in=call/); assert.ok(!calls.some(call => call.operation === 'chose'), 'seeing it is not choosing it'); await (await (await frame.elementHandle()).contentFrame()).evaluate(() => window.parent.postMessage({ source: 'gos-booking', step: 'form' }, window.location.origin)); }
     await eventually(async () => calls.some(call => call.operation === 'chose' && call.kind === 'booking'), 'the choice being counted');
     await waiting.context().close();
   });

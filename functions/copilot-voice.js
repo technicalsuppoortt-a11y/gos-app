@@ -82,10 +82,47 @@ export async function transcriptionMinutes(audio) {
   return Math.ceil(duration / 60);
 }
 
-/** @param {ReturnType<typeof voiceAudio>} audio @param {string} apiKey */
-export async function transcribeVoice(audio, apiKey, fetcher = fetch) {
+/** @param {string | undefined} language @returns {string | null} */
+function normalizeLanguage(language) {
+  if (typeof language !== 'string') return null;
+  const trimmed = language.trim().toLowerCase();
+  if (!trimmed || trimmed === 'auto') return null;
+  return /^[a-z]{2}$/.test(trimmed) ? trimmed : null;
+}
+
+/** @param {string | null} language */
+function verbatimPromptFor(language) {
+  if (language === 'en') return 'Verbatim transcription in English. Do not translate.';
+  if (language === 'ar') return 'Verbatim transcription in Arabic. Keep English technical terms and brand names in English. Do not translate.';
+  if (language === null) return 'Verbatim transcription in the exact spoken language (English or Arabic). Keep English in English and Arabic in Arabic. Do not translate.';
+  return 'Verbatim transcription in the spoken language. Do not translate.';
+}
+
+/** @param {string} raw */
+function sanitizeTranscript(raw) {
+  const clean = raw.trim();
+  if (!clean) return '';
+  if (!/[\p{L}\p{N}]/u.test(clean)) return '';
+  if (/^context\s*:/i.test(clean)) return '';
+  const echoes = [
+    'Verbatim transcription in the exact spoken language',
+    'Verbatim transcription in English. Do not translate',
+    'Verbatim transcription in Arabic. Keep English technical terms',
+    'Verbatim transcription in the spoken language. Do not translate',
+  ];
+  const lower = clean.toLowerCase();
+  if (echoes.some(fragment => lower.includes(fragment.toLowerCase()))) return '';
+  return clean;
+}
+
+/** @param {ReturnType<typeof voiceAudio>} audio @param {string} apiKey @param {typeof fetch} [fetcher] @param {{ language?: string }} [options] */
+export async function transcribeVoice(audio, apiKey, fetcher = fetch, options = {}) {
+  const language = normalizeLanguage(options?.language);
   const form = new FormData();
-  form.append('model', 'gpt-transcribe');
+  form.append('model', 'gpt-4o-transcribe');
+  form.append('temperature', '0');
+  form.append('prompt', verbatimPromptFor(language));
+  if (language) form.append('language', language);
   form.append('file', new Blob([audio.bytes], { type: audio.mime }), 'voice.' + audio.format);
   let response;
   try {
@@ -99,7 +136,7 @@ export async function transcribeVoice(audio, apiKey, fetcher = fetch) {
   if (!response.ok) throw new HttpsError('unavailable', 'Transcription is temporarily unavailable. Please try again.');
   const data = /** @type {unknown} */ (await response.json().catch(() => null));
   if (!isRecord(data) || typeof data.text !== 'string') throw new HttpsError('unavailable', 'Transcription is temporarily unavailable. Please try again.');
-  const transcript = data.text.trim();
+  const transcript = sanitizeTranscript(data.text);
   if (!transcript) throw new HttpsError('invalid-argument', 'No speech was detected. Try a clearer recording.');
   if (transcript.length > 40_000) throw new HttpsError('invalid-argument', 'This recording is too long. Split it into shorter clips.');
   return transcript;

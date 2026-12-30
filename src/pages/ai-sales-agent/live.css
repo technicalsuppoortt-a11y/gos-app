@@ -44,9 +44,12 @@ html[dir=rtl] .slv-flip.slv-flip{scale:1}
 .slv-options,.slv-ways{display:grid;gap:12px;width:100%}
 .slv-card{display:grid;gap:13px;width:100%;padding:18px;border:1px solid var(--sac-line);border-radius:16px;background:var(--sac-card);color:var(--sac-ink);text-align:start;box-sizing:border-box}
 .slv-card>b{font-size:16px}
-.slv-book{grid-template-columns:auto 1fr auto;align-items:center;text-decoration:none}
+.slv-book>header{display:flex;align-items:center;gap:12px}
+.slv-book>header>span{flex:1;min-width:0}
 .slv-book b,.slv-book small{display:block}.slv-book small{color:var(--sac-text);font-size:13.5px}
-.slv-book:hover{border-color:var(--sac-accent)}
+/* The booking calendar is a part of the page. In a narrow place it shows one step at a time, like on a phone. */
+.slv-inplace{display:flex;min-height:600px;overflow:hidden;border:1px solid var(--sac-line);border-radius:14px}
+@media (max-width:640px){.slv-card.slv-book{padding:14px 10px 10px}.slv-inplace{min-height:640px}}
 .slv-fields{display:grid;gap:12px;width:100%;text-align:start}
 .slv-fields label,label.slv-fields{display:grid;gap:6px;font-size:13.5px;font-weight:600;color:var(--sac-text)}
 .slv-fields input,.slv-fields textarea{width:100%;box-sizing:border-box;min-height:48px;padding:10px 13px;border:1px solid #C9C5E0;border-radius:11px;background:var(--sac-card);color:var(--sac-ink);font:inherit;font-size:16px;font-weight:500}
@@ -325,3 +328,67 @@ html[dir=rtl] .slv-flip.slv-flip{scale:1}
 @keyframes slv-ending{from{opacity:0;transform:translateY(-14px)}}
 @keyframes slv-ending-ring{25%{transform:rotate(14deg)}75%{transform:rotate(-14deg)}}
 @media (prefers-reduced-motion:reduce){.slv-ending,.slv-ending>svg{animation:none}}
+
+/* ── The calendar inside the call and inside the page ─────────────── */
+.slv-kept{display:contents}
+.slv-kept[hidden]{display:none}
+.slv-booking{position:relative;display:flex;flex:1;min-height:min(520px,60dvh);overflow:hidden;border-radius:14px;background:var(--sac-card)}
+.slv-booking iframe{flex:1;width:100%;min-width:0;border:0;opacity:0;transition:opacity .25s}
+.slv-booking[data-ready=true] iframe{opacity:1}
+.slv-booking>p{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;margin:0;padding:20px;color:var(--sac-text);text-align:center;pointer-events:none}
+.slv-booking>p a{pointer-events:auto;display:inline-flex;align-items:center;gap:7px;color:var(--sac-accent);font-weight:700}
+.slv-call[data-booking=true] .slv-panel{padding:0;overflow:hidden}
+.slv-call[data-booking=true] .slv-booking{min-height:0;border-radius:0}
+@media (max-width:899px){
+  .slv-call[data-booking=true]{grid-template-rows:minmax(150px,22dvh) minmax(0,1fr)}
+  .slv-agent[data-booking=true]{grid-template-rows:minmax(212px,26dvh) minmax(0,1fr)}
+  /* The small picture has no room for the question, so it lies at the bottom of the screen. */
+  .slv-call[data-split=true] .slv-video>.slv-record{position:fixed;z-index:40;inset-block-end:max(10px,env(safe-area-inset-bottom))}
+}
+/* The salesperson follows it step by step. */
+.sdk-picking{justify-content:center;padding:18px}
+.sdk-picking ol{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.sdk-picking li{position:relative;display:flex;align-items:center;gap:14px;padding:11px 0;color:var(--sac-text);font-size:17px}
+.sdk-picking li>svg{flex:none;box-sizing:border-box;width:46px;height:46px;padding:12px;border-radius:50%;background:var(--sac-soft);color:var(--sac-text)}
+.sdk-picking li:not(:last-child)::after{content:'';position:absolute;inset-block:57px -11px;inset-inline-start:22px;width:2px;background:var(--sac-line)}
+.sdk-picking li[data-state=now]{color:var(--sac-ink);font-weight:800}
+.sdk-picking li[data-state=now]>svg{background:var(--sac-accent);color:var(--sac-white);animation:sdk-picking 1.6s ease-in-out infinite}
+.sdk-picking li[data-state=done]{color:var(--sac-ink);font-weight:700}
+.sdk-picking li[data-state=done]>svg{background:#DCFCE7;color:#15803D}
+@keyframes sdk-picking{50%{box-shadow:0 0 0 8px var(--sac-soft)}}
+@media (prefers-reduced-motion:reduce){.sdk-picking li>svg{animation:none!important}}
+.sdk-try-calendar{display:flex;gap:9px;align-items:flex-start;margin:0}
+.sdk-try-calendar svg{flex:none;color:var(--sac-accent)}
+
+/* ── The assistant with a face ────────────────────────────────────── */
+/* It fills the whole room, like a person on a video call, and the words lie over the lower part. */
+.slv-face{position:absolute;inset:0;overflow:hidden;container-type:size}
+.slv-face img,.slv-face canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center}
+.slv-face[data-kind=made] img{object-fit:cover}
+@container (min-aspect-ratio:115/100){.slv-face[data-kind=made] img{width:auto;aspect-ratio:1;margin-inline:auto;-webkit-mask-image:linear-gradient(90deg,#0000 1%,#000 14%,#000 86%,#0000 99%);mask-image:linear-gradient(90deg,#0000 1%,#000 14%,#000 86%,#0000 99%)}}
+.slv-face canvas{opacity:0;transition:opacity .35s}
+.slv-face[data-ready=true] canvas{opacity:1}
+.slv-face[data-ready=true] img{opacity:0;transition:opacity .2s .35s}
+.slv-face[data-phase=failed]{filter:grayscale(.9)}
+.slv-face[data-phase=reconnecting]{opacity:.6}
+.slv-cover[data-face=true]::after{content:'';position:absolute;inset:45% 0 0;background:linear-gradient(#1E1B4B00,#1E1B4BB3 62%,#1E1B4BE6);pointer-events:none}
+.slv-agent .slv-cover[data-face=true]{align-content:end;gap:8px;padding-block:60px 122px}
+.slv-cover[data-face=true]>:not(.slv-face){position:relative;z-index:1}
+.slv-cover[data-face=true] .slv-agent-now{padding:4px 12px;border-radius:99px;background:var(--sac-chip);font-size:13px}
+.slv-cover[data-face=true] .slv-caption{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:3;font-size:clamp(15px,2vmin,19px);line-height:1.5;text-shadow:0 1px 8px #1E1B4B}
+.slv-agent[data-split=true] .slv-cover[data-face=true]{padding:50px 14px 112px}
+.slv-orb[data-picture=true]{width:clamp(130px,24vmin,210px)}
+.slv-orb[data-picture=true] b{overflow:hidden;border:3px solid var(--sac-white);box-sizing:border-box}
+.slv-orb[data-picture=true] img{width:100%;height:100%;object-fit:cover}
+/* A small room, above the calendar on a phone: the face moves aside for the buttons, and nothing covers it. */
+@media (max-width:899px){
+  .slv-agent[data-split=true] .slv-face{inset-inline:38% 0}
+  .slv-agent[data-split=true] .slv-face :is(img,canvas){object-fit:contain}
+  .slv-agent[data-split=true] .slv-cover[data-face=true]::after{display:none}
+  .slv-agent[data-split=true] .slv-cover[data-face=true]{justify-items:start;gap:3px;padding-top:44px}
+  .slv-agent[data-split=true] .slv-cover[data-face=true] .slv-caption{max-width:56%;-webkit-line-clamp:1;font-size:14px}
+  .slv-agent[data-split=true] .slv-person{justify-content:flex-start;inset-inline-end:44%}
+  /* With the recording sign in the corner there is no room for the word "Speaking". The lips show it, and screen readers still say it. */
+  .slv-agent[data-booking=true]:has(.slv-recording){grid-template-rows:minmax(244px,30dvh) minmax(0,1fr)}
+  .slv-agent[data-split=true] .slv-video:has(.slv-recording) .slv-cover[data-face=true] .slv-agent-now{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
+}

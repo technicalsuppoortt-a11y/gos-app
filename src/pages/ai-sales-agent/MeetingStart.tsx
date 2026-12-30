@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CalendarClock, Loader2, Video } from 'lucide-react';
 import { browserStorage } from '../../utils/browserStorage';
+import { BookingInPage } from './BookingFrame';
 import { useCopy } from './copy';
 import { askingFor, joinNote, JoinSwitches } from './JoinSwitches';
 import { openMeeting, refusal, type MeetingInfo, type MeetingKey, type PublicDesk } from './liveApi';
@@ -21,40 +22,44 @@ export function meetingKey(slug: string, value: string | null): MeetingKey | nul
 const forgetMeeting = () => { try { browserStorage.removeItem(MEETING); } catch { /* Nothing was kept. */ } };
 
 /** The booking page knows a visitor by a key that their browser made. On another device, the key from the email takes its place. */
-function changeMeeting(key: MeetingKey, info: MeetingInfo) {
+function handKey(key: MeetingKey) {
   const name = `gos.booking.token.${key.id}`;
   try { if (!localStorage.getItem(name)) localStorage.setItem(name, key.secret); sessionStorage.setItem(name, key.secret); } catch { /* Then the page shows its calendar only. */ }
-  window.location.assign(`/book/${encodeURIComponent(info.bookingPage)}?bookingId=${encodeURIComponent(key.id)}`);
 }
 
 /** Follows the booked meeting behind this link. Undefined while it loads, null when there is none any more. */
-export function useMeeting(slug: string, key: MeetingKey | null, change: boolean): MeetingInfo | null | undefined {
+export function useMeeting(slug: string, key: MeetingKey | null): [meeting: MeetingInfo | null | undefined, lookAgain: () => void] {
   const [info, setInfo] = useState<MeetingInfo | null | undefined>(key ? undefined : null);
-  const [, draw] = useState(0);
+  const [, draw] = useState(0), [asked, setAsked] = useState(0);
   useEffect(() => {
     if (!key) return;
     let current = true;
-    const load = (first = false) => openMeeting(slug, key).then(answer => {
+    const load = () => openMeeting(slug, key).then(answer => {
       if (!current) return;
-      if (first && change && answer.canChange) return changeMeeting(key, answer);
       if (answer.state === 'over') forgetMeeting();
       setInfo(answer.state === 'over' ? null : answer);
     }).catch(error => { if (!current) return; if (refusal(error).reason === 'meeting') { forgetMeeting(); setInfo(null); } else setInfo(known => known ?? null); });
-    void load(true);
+    void load();
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, CHECK_MS);
     // The door opens on time, also when nobody touches the page.
     const tick = window.setInterval(() => draw(value => value + 1), 5_000);
     return () => { current = false; window.clearInterval(timer); window.clearInterval(tick); };
-  }, [slug, key, change]);
-  return info?.state === 'later' && Date.now() >= Date.parse(info.opensAt) ? { ...info, state: 'open' } : info;
+  }, [slug, key, asked]);
+  return [info?.state === 'later' && Date.now() >= Date.parse(info.opensAt) ? { ...info, state: 'open' } : info, () => setAsked(count => count + 1)];
 }
 
-export function MeetingStart({ desk, info, meeting, call, canTalkNow }: { desk: PublicDesk; info: MeetingInfo; meeting: MeetingKey; call: VisitorCall; canTalkNow: boolean }) {
-  const { t, language } = useCopy();
+export function MeetingStart({ desk, info, meeting, call, canTalkNow, change, onChanged }: { desk: PublicDesk; info: MeetingInfo; meeting: MeetingKey; call: VisitorCall; canTalkNow: boolean; /** They pressed "move or cancel" in the email. */ change: boolean; onChanged: () => void }) {
+  const { t, language } = useCopy(), [calendar, setCalendar] = useState<'' | 'change' | 'new'>(change && info.canChange ? 'change' : ''), place = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (calendar) place.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [calendar]);
+  // A part of this page. What they change there shows at once in the lines above it.
+  const sheet = calendar && <div className="slv-card slv-book" ref={place}>
+    <header><span><b>{calendar === 'change' ? t('Move or cancel', 'غيّر الموعد أو ألغه') : t('Pick a time', 'اختر موعدًا')}</b></span><button type="button" className="sac-secondary" onClick={() => { setCalendar(''); onChanged(); }}>{t('Close', 'إغلاق')}</button></header>
+    <BookingInPage key={calendar} slug={info.bookingPage} bookingId={calendar === 'change' ? (handKey(meeting), meeting.id) : undefined} onNews={({ step }) => { if (step === 'booked' || step === 'cancelled') onChanged(); }} />
+  </div>;
   const locale = language === 'ar' ? 'ar-EG-u-nu-latn' : language === 'en' ? 'en-GB' : language, start = new Date(info.start);
   const day = start.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }), hour = (at: Date) => at.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
-  const again = info.bookingPage && <a className="sac-secondary" href={`/book/${encodeURIComponent(info.bookingPage)}`}><CalendarClock size={17} />{t('Pick another time', 'اختر موعدًا آخر')}</a>;
-  if (info.state === 'cancelled') return <section className="slv-start"><span className="slv-state" data-state="away">{t('Meeting cancelled', 'تم إلغاء الموعد')}</span><h1>{t('This meeting was cancelled', 'تم إلغاء هذا الموعد')}</h1>{again}</section>;
+  const again = info.bookingPage && <button type="button" className="sac-secondary" onClick={() => setCalendar('new')}><CalendarClock size={17} />{t('Pick another time', 'اختر موعدًا آخر')}</button>;
+  if (info.state === 'cancelled') return <section className="slv-start"><span className="slv-state" data-state="away">{t('Meeting cancelled', 'تم إلغاء الموعد')}</span><h1>{t('This meeting was cancelled', 'تم إلغاء هذا الموعد')}</h1>{again}{sheet}</section>;
   const open = info.state === 'open', busy = call.stage === 'asking';
   return (
     <section className="slv-start">
@@ -72,9 +77,10 @@ export function MeetingStart({ desk, info, meeting, call, canTalkNow }: { desk: 
       {call.refused && <p className="sac-error" role="alert">{refusalText(call.refused, t)}</p>}
       {!open && canTalkNow && <RecordNotice desk={desk} />}
       <div className="slv-meeting-more">
-        {info.canChange && <button type="button" className="sac-secondary" onClick={() => changeMeeting(meeting, info)}><CalendarClock size={17} />{t('Move or cancel', 'غيّر الموعد أو ألغه')}</button>}
+        {info.canChange && <button type="button" className="sac-secondary" onClick={() => setCalendar('change')}><CalendarClock size={17} />{t('Move or cancel', 'غيّر الموعد أو ألغه')}</button>}
         {!open && canTalkNow && <button type="button" className="sac-secondary" disabled={busy} onClick={() => void call.start({ name: info.name })}><Video size={17} />{t('Talk to someone now', 'تحدث مع شخص الآن')}</button>}
       </div>
+      {sheet}
     </section>
   );
 }

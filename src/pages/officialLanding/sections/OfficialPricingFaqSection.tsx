@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight, CalendarDays, Check, ChevronDown, Crown, Gift, Info, Infinity as InfinityIcon,
   Layers, Rocket, Settings, ShieldCheck, ShoppingCart, Users, Zap,
 } from 'lucide-react';
 import type { OfficialLandingCopy } from '../locales';
-import { ease, spring, viewport } from './commerceMotion';
+import { ease, revealStagger, revealTransition, spring, useGuaranteedReveal } from './commerceMotion';
 
 type Pricing = OfficialLandingCopy['pricing'];
 const trustIcons = [Check, Layers, InfinityIcon, Zap, Settings, Gift];
@@ -18,7 +18,7 @@ const plans = [
 ] as const;
 const lift = {
   hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease } },
+  visible: { opacity: 1, y: 0, transition: revealTransition },
 };
 const roll = {
   initial: { opacity: 0, y: 7 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -7 },
@@ -99,7 +99,7 @@ function AccountPicker({ copy, index, select }: {
         </button>
         <span className="olp-subacct-eq" dir="ltr">
           <AnimatePresence initial={false}>
-            <motion.span key={tier.id} {...roll}>= ${tier.priceMonthly} <small>{copy.perMonth}</small></motion.span>
+            <motion.span key={tier.id} {...roll}><span>= ${tier.priceMonthly}</span><small><bdi>{copy.perMonth}</bdi></small></motion.span>
           </AnimatePresence>
         </span>
       </div>
@@ -131,29 +131,32 @@ function Benefits({ lines, summary = false }: { lines: string[]; summary?: boole
   );
 }
 
-export function OfficialPricingFaqSection({ copy }: { copy: Pricing; onStartNow?: () => void }) {
+export const OfficialPricingFaqSection = memo(function OfficialPricingFaqSection({ copy }: { copy: Pricing; onStartNow?: () => void }) {
+  const headRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const headRevealed = useGuaranteedReveal(headRef);
+  const gridRevealed = useGuaranteedReveal(gridRef);
   const [selected, setSelected] = useState(0);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const tier = copy.saas.tiers[selected];
   const trialArrow = <ArrowRight size={17} className="olp-flip" aria-hidden />;
 
   return (
-    <MotionConfig reducedMotion="user">
-      <section className="olp-band" id="pricing" aria-labelledby="olp-pricing-title">
-        <div className="lp-container olp-pricing-inner">
-          <motion.div className="olp-pricing-head" variants={lift} initial="hidden" whileInView="visible" viewport={viewport}>
-            <span className="olp-eyebrow">{copy.eyebrow}</span>
-            <h2 id="olp-pricing-title" className="olp-h2">{copy.title}</h2>
-            <p className="olp-lead">{copy.subtitle}</p>
-            <div className="olp-trust-bar">
-              {copy.trustPills.map((pill, idx) => {
-                const Icon = trustIcons[idx];
-                return <span key={pill}><Icon size={18} strokeWidth={2.6} aria-hidden />{pill}</span>;
-              })}
-            </div>
-          </motion.div>
-          <motion.div className="olp-plans-grid" initial="hidden" whileInView="visible" viewport={viewport}
-            variants={{ visible: { transition: { staggerChildren: 0.07 } } }}>
+    <section className="olp-band" id="pricing" aria-labelledby="olp-pricing-title">
+      <div className="lp-container olp-pricing-inner">
+        <motion.div ref={headRef} className="olp-pricing-head" variants={lift} initial="hidden" animate={headRevealed ? 'visible' : 'hidden'}>
+          <span className="olp-eyebrow">{copy.eyebrow}</span>
+          <h2 id="olp-pricing-title" className="olp-h2">{copy.title}</h2>
+          <p className="olp-lead">{copy.subtitle}</p>
+          <div className="olp-trust-bar">
+            {copy.trustPills.map((pill, idx) => {
+              const Icon = trustIcons[idx];
+              return <span key={pill}><Icon size={18} strokeWidth={2.6} aria-hidden />{pill}</span>;
+            })}
+          </div>
+        </motion.div>
+        <motion.div ref={gridRef} className="olp-plans-grid" initial="hidden" animate={gridRevealed ? 'visible' : 'hidden'}
+          variants={{ visible: revealStagger }}>
             {plans.map(({ key, Icon }) => {
               const plan = copy[key];
               const popular = key === 'saas';
@@ -230,11 +233,10 @@ export function OfficialPricingFaqSection({ copy }: { copy: Pricing; onStartNow?
                           id={`olp-faq-a-${idx}`}
                           role="region"
                           aria-labelledby={`olp-faq-q-${idx}`}
-                          initial={{ opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: 'auto' }}
-                          exit={{ opacity: 0, height: 0 }}
-                          transition={{ duration: 0.2 }}
-                          style={{ overflow: 'hidden' }}
+                          initial={{ opacity: 0, y: -6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -4 }}
+                          transition={{ duration: 0.18, ease }}
                         >
                           <p className="olp-faq-a">{item.a}</p>
                         </motion.div>
@@ -247,6 +249,5 @@ export function OfficialPricingFaqSection({ copy }: { copy: Pricing; onStartNow?
           </div>
         </div>
       </section>
-    </MotionConfig>
   );
-}
+});

@@ -33,6 +33,7 @@ function snapshot(ref: Ref) {
 }
 export const getDoc = async (ref: Ref) => snapshot(ref);
 export const getDocs = getDoc;
+export const getCountFromServer = async (ref: Ref) => ({ data: () => ({ count: snapshot(ref).size }) });
 type SnapshotListener = (value: ReturnType<typeof snapshot>) => void;
 export function onSnapshot(ref: Ref, listener: SnapshotListener | { includeMetadataChanges: boolean }, next?: SnapshotListener) {
   const emit = () => (typeof listener === 'function' ? listener : next)?.(snapshot(ref));
@@ -50,4 +51,4 @@ export const writeBatch = () => { const actions: (() => Promise<unknown>)[] = []
 export const runTransaction = async (_db: unknown, fn: (tx: any) => unknown) => fn({ get: getDoc, set: setDoc, update: updateDoc, delete: deleteDoc });
 export const serverTimestamp = () => new Date().toISOString();
 export const deleteField = () => undefined;
-export const Timestamp = { fromDate: (date: Date) => date };
+export const Timestamp = { fromDate: (date: Date) => date, fromMillis: (time: number) => new Date(time) };

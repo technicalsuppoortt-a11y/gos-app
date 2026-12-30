@@ -21,6 +21,7 @@ html.dark :is(
   .af-assistant-wide,
   .af-lead-drawer,
   .gos-ai-credits-pill,
+  .sdk-look-bin,
   .an-kpi,
   .an-card,
   .an-report,
@@ -856,6 +857,7 @@ html.dark :is(
   .ai-draft-status,
   .ai-audio-progress,
   .ai-advisor-fix-btn,
+  .ai-voice-error-row,
   .af-tone-pink,
   .af-tone-mint,
   .af-avatar-rose,
@@ -875,6 +877,7 @@ html.dark :is(
   .af-state-new,
   .af-state-question,
   .af-source-failed,
+  .sdk-removing,
   .an-pills,
   .an-score,
   .an-hbar-track,
@@ -1281,7 +1284,6 @@ html.dark :is(
   .sdk-choices button,
   .sdk-find input,
   .sdk-control-table input,
-  .sdk-ai input,
   .sdk-note-side textarea,
   .slv-chat input,
   .an-bell i,
@@ -1840,6 +1842,7 @@ html.dark :is(
   .ai-funnel-step-chip small,
   .ai-funnel-step-option small,
   .ai-logo-preview-left small,
+  .ai-recording-lang-toggle button,
   .af-channel-main>small,
   .af-tabs button,
   .af-conversation-copy p,
@@ -2680,6 +2683,7 @@ html.dark :is(
   .ba-lightbox-img,
   .ai-recording-state,
   .ai-iform-toggle-banner,
+  .ai-transcribing-state,
   .af-safety-note,
   .af-toast,
   .af-connected,
@@ -2769,6 +2773,7 @@ html.dark :is(
   .ai-step-move-btns button,
   .af-switch i,
   .af-knowledge-grid>div,
+  .sdk-look-list b,
   .bl-progress b,
   .bc-day-switch i,
   .bc-switch i,
@@ -2946,6 +2951,7 @@ html.dark :is(
   .product-more,
   .ai-message-image,
   .ai-step-sec-pill,
+  .ai-recording-cancel,
   .af-button-secondary,
   .af-select-button,
   .af-date-filter,
@@ -3412,6 +3418,7 @@ html.dark :is(
   .adm-tr-status-pill.is-closed,
   .ai-suggestion-icon.green,
   .ai-suggestion-icon.orange,
+  .ai-recording-cancel:hover,
   .af-channel-mark.af-email,
   .af-knowledge-manage:hover,
   .af-feed-panel .af-state-new,
@@ -4640,6 +4647,11 @@ html.dark :is(
     border-color: var(--ui-border)
 }
 html.dark :is(
+  :is(.sdk-ai,.sdk-ai-fields) input
+):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
+    border-color: var(--ui-border)
+}
+html.dark :is(
   .sdk-pipe li select,
   .aw-preview-site form input,
   .ob-progress-tasks a>span
@@ -4667,6 +4679,12 @@ html.dark :is(
   .fb-coach-profile>span
 ):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
     border-color: var(--ui-border)
+}
+html.dark :is(
+  .sdk-picking li[data-state=done]>svg,
+  .course-metrics>div:last-child>span
+):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
+    background: var(--ui-surface-hover)
 }
 html.dark :is(
   .an-header-icon
@@ -5750,11 +5768,6 @@ html.dark :is(
     color: var(--ui-accent-text);
     background: var(--ui-surface-hover);
     border-color: var(--ui-border)
-}
-html.dark :is(
-  .course-metrics>div:last-child>span
-):not([data-form-theme]):not([data-form-theme] *):not([data-public-asset]):not([data-public-asset] *):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary)):not(:where(.tb-block,.tb-form-showcase,.aw-live-preview,.aw-asset-image,.aw-step-image,.fb-site-window,.fb-live-preview-frame,.fn-focused-canvas,.pf-page,.pf-thumb,.pf-renderer,.pf-canvas,.bk-public,.bk-preview-frame,.bk-live-preview,.lp-page,.product-live-preview,.pp-live-preview,.cw-live-preview,.checkout-screen,.landing-page,[role=switch],.af-switch,.aw-default,.bk-switch-track,.aw-primary,.aw-primary-split,.button-primary,.bk-button.primary,.cw-button.primary,.st-button.primary,.crm-button.primary) *) {
-    background: var(--ui-surface-hover)
 }
 html.dark :is(
   .course-instructor-socials button:hover,

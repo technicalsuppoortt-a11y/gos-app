@@ -9,7 +9,7 @@ import { WALLET_CURRENCY } from './billing-engine.js';
 import { accountAdmin, NO_ADMIN, pickedFor, toolAvailable } from './platform-tools.js';
 import { noAi } from './sales-desk-ai-access.js';
 import { fromStore } from './sales-desk-crm.js';
-import { AI_MINUTES, AI_RATE, CALL_RATE, forgetLimits, LONGEST_AI_MINUTES, LONGEST_CALL_MINUTES, monthOf } from './sales-desk-limits.js';
+import { AI_MINUTES, AI_RATE, CALL_RATE, forgetLimits, LONGEST_AI_MINUTES, LONGEST_CALL_MINUTES, monthOf, testsRef, TRY_MINUTES, TRY_TIMES } from './sales-desk-limits.js';
 import { deskDefaults, refuse } from './sales-desk-settings.js';
 import { saveVoice, voiceKeys } from './sales-desk-voice.js';
 import { isSuspended } from './super-admin.js';
@@ -54,10 +54,10 @@ async function platformView(db, now) {
     on: Boolean(tool) && toolAvailable(tool), everyone: tool?.settings?.adminsDefault !== 'off',
     longestCall: platform.data()?.longestCall ?? LONGEST_CALL_MINUTES, price: Number(rate.data()?.customer_charge) || 0, currency: WALLET_CURRENCY,
     video: platform.data()?.video !== false,
-    ai: { ...voices, on: Boolean(voices.keys[voices.voice]), price: Number(aiRate.data()?.customer_charge) || 0, longest: platform.data()?.longestAi ?? LONGEST_AI_MINUTES, minutes: platform.data()?.aiMinutes ?? AI_MINUTES, transcripts: platform.data()?.transcripts === true, translations: platform.data()?.translations === true, films: platform.data()?.films !== false, textKey: Boolean(voices.keys.openai), used: sumOf(used, desks, 'aiUsed') },
+    ai: { ...voices, on: Boolean(voices.keys[voices.voice]), price: Number(aiRate.data()?.customer_charge) || 0, longest: platform.data()?.longestAi ?? LONGEST_AI_MINUTES, minutes: platform.data()?.aiMinutes ?? AI_MINUTES, transcripts: platform.data()?.transcripts === true, translations: platform.data()?.translations === true, films: platform.data()?.films !== false, textKey: Boolean(voices.keys.openai), used: sumOf(used, desks, 'aiUsed'), tryMinutes: platform.data()?.tryMinutes ?? TRY_MINUTES, tryTimes: platform.data()?.tryTimes ?? TRY_TIMES },
     rows: people.map((row, index) => {
       const theirs = desks.filter(desk => (desk.adminId || NO_ADMIN) === row.id), saved = limits[index].data() ?? {};
-      return { ...row, on: pickedFor(tool, 'admins', row.id), ai: saved.ai === true, reps: limit(saved.reps), minutes: limit(saved.minutes), aiMinutes: limit(saved.aiMinutes), accounts: theirs.length, used: sumOf(used, theirs, 'used'), aiUsed: sumOf(used, theirs, 'aiUsed') };
+      return { ...row, on: pickedFor(tool, 'admins', row.id), ai: saved.ai === true, reps: limit(saved.reps), minutes: limit(saved.minutes), aiMinutes: limit(saved.aiMinutes), tryMinutes: limit(saved.tryMinutes), tryTimes: limit(saved.tryTimes), accounts: theirs.length, used: sumOf(used, theirs, 'used'), aiUsed: sumOf(used, theirs, 'aiUsed') };
     }).sort((a, b) => Number(a.id === NO_ADMIN) - Number(b.id === NO_ADMIN) || b.used - a.used || a.name.localeCompare(b.name)),
     live: (await liveCalls(db, () => true, now)).map(call => ({ ...call, account: names.get(call.account) || '' })),
   };
@@ -79,15 +79,17 @@ async function accountsOf(db, adminId) {
 async function adminView(db, adminId, role, now) {
   const [platformTools, adminTools, accounts, caps, platform, { voice, keys }] = await Promise.all([db.doc('settings/platformTools').get(), db.doc(`settings/platformTools_admin_${adminId}`).get(), accountsOf(db, adminId), db.doc(`salesDeskAdmins/${adminId}`).get(), db.doc('salesDeskAdmins/platform').get(), voiceKeys(db)]);
   const above = platformTools.data()?.tools?.[TOOL], tool = adminTools.data()?.tools?.[TOOL];
-  const [deskDocs, limits] = await Promise.all([getAll(db, accounts.map(row => db.doc(`salesDesks/${row.id}`))), getAll(db, accounts.map(row => db.doc(`salesDesks/${row.id}/state/limits`)))]);
+  const [deskDocs, limits, tests] = await Promise.all([getAll(db, accounts.map(row => db.doc(`salesDesks/${row.id}`))), getAll(db, accounts.map(row => db.doc(`salesDesks/${row.id}/state/limits`))), getAll(db, accounts.map(row => testsRef(db, row.id)))]);
   const desks = deskDocs.filter(doc => doc.exists).map(doc => ({ id: doc.id, ...doc.data() })), used = await minutesByDesk(db, desks, now);
   const names = new Map(accounts.map(row => [row.id, row.name]));
   return {
     allowed: Boolean(above) && toolAvailable(above) && pickedFor(above, 'admins', adminId), caps: { reps: limit(caps.data()?.reps), minutes: limit(caps.data()?.minutes) },
     // `open`: the platform opened the AI for this admin. Without that, no switch below does anything.
-    ai: { on: Boolean(keys[voice]), keyed: Object.values(keys).some(Boolean), open: caps.data()?.ai === true, minutes: caps.data()?.aiMinutes ?? platform.data()?.aiMinutes ?? AI_MINUTES },
+    ai: { on: Boolean(keys[voice]), keyed: Object.values(keys).some(Boolean), open: caps.data()?.ai === true, minutes: caps.data()?.aiMinutes ?? platform.data()?.aiMinutes ?? AI_MINUTES,
+      // Only the platform decides about tests. An admin sees what their accounts got, and cannot change it.
+      tryMinutes: caps.data()?.tryMinutes ?? platform.data()?.tryMinutes ?? TRY_MINUTES, tryTimes: caps.data()?.tryTimes ?? platform.data()?.tryTimes ?? TRY_TIMES, ownTests: role === 'SUPER_ADMIN' },
     on: Boolean(tool) && toolAvailable(tool), everyone: tool?.settings?.accountsDefault !== 'off',
-    rows: accounts.map((row, index) => { const saved = limits[index].data() ?? {}; return { ...row, on: pickedFor(tool, 'accounts', row.id), ai: saved.ai ?? role === 'SUPER_ADMIN', reps: limit(saved.reps), minutes: limit(saved.minutes), aiMinutes: limit(saved.aiMinutes), accounts: used.has(row.id) ? 1 : 0, used: 0, aiUsed: 0, ...used.get(row.id) }; })
+    rows: accounts.map((row, index) => { const saved = limits[index].data() ?? {}; return { ...row, on: pickedFor(tool, 'accounts', row.id), ai: saved.ai ?? role === 'SUPER_ADMIN', reps: limit(saved.reps), minutes: limit(saved.minutes), aiMinutes: limit(saved.aiMinutes), tryMinutes: limit(saved.tryMinutes), tryTimes: limit(saved.tryTimes), tryUsed: tests[index].data()?.used ?? 0, accounts: used.has(row.id) ? 1 : 0, used: 0, aiUsed: 0, ...used.get(row.id) }; })
       .sort((a, b) => b.used - a.used || a.name.localeCompare(b.name)),
     live: (await liveCalls(db, id => names.has(id), now)).map(call => ({ ...call, account: names.get(call.account) })),
   };
@@ -135,6 +137,11 @@ export async function salesControlRequest(request, { actor, db, now = Date.now }
   }
   if (row?.ai && !platform && (await db.doc(`salesDeskAdmins/${user.uid}`).get()).data()?.ai !== true) throw noAi();
   const limits = row?.ai === undefined ? {} : { ai: row.ai };
+  if (row?.tryMinutes !== undefined || row?.tryTimes !== undefined) {
+    if (role !== 'SUPER_ADMIN') throw refuse('permission-denied', 'not-allowed', 'Only the platform can change this.');
+    if (row.tryMinutes !== undefined) limits.tryMinutes = whole(row.tryMinutes, 0, 30, 'tryMinutes');
+    if (row.tryTimes !== undefined) limits.tryTimes = whole(row.tryTimes, 1, 1000, 'tryTimes');
+  }
   if (row?.reps !== undefined) limits.reps = whole(row.reps, 1, 1000, 'reps');
   if (row?.minutes !== undefined) limits.minutes = whole(row.minutes, 1, 1_000_000, 'minutes');
   if (row?.aiMinutes !== undefined) limits.aiMinutes = whole(row.aiMinutes, 0, 1_000_000, 'aiMinutes');
@@ -145,6 +152,7 @@ export async function salesControlRequest(request, { actor, db, now = Date.now }
   if (ai?.price !== undefined && (typeof ai.price !== 'number' || !(ai.price >= 0 && ai.price <= 100))) throw refuse('invalid-argument', 'price', 'Enter a price from 0 to 100.');
   const usual = {
     ...(ai?.longest === undefined ? {} : { longestAi: whole(ai.longest, 2, 30, 'longestAi') ?? LONGEST_AI_MINUTES }), ...(ai?.minutes === undefined ? {} : { aiMinutes: whole(ai.minutes, 0, 1_000_000, 'aiMinutes') ?? AI_MINUTES }),
+    ...(ai?.tryMinutes === undefined ? {} : { tryMinutes: whole(ai.tryMinutes, 0, 30, 'tryMinutes') ?? TRY_MINUTES }), ...(ai?.tryTimes === undefined ? {} : { tryTimes: whole(ai.tryTimes, 1, 1000, 'tryTimes') ?? TRY_TIMES }),
     ...(longestCall === undefined ? {} : { longestCall }), ...(video === undefined ? {} : { video }), ...(ai?.transcripts === undefined ? {} : { transcripts: ai.transcripts }), ...(ai?.translations === undefined ? {} : { translations: ai.translations }), ...(ai?.films === undefined ? {} : { films: ai.films }),
   };
   // Tries the key first, so one that does not work never replaces one that does.

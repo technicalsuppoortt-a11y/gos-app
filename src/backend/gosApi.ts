@@ -322,7 +322,18 @@ export type CopilotForm = {
   resultSummary?: CopilotAssetSummary | null;
 };
 export type CopilotHistoryMessage = { id?: string; role: 'user' | 'assistant'; text: string; transcript?: string };
-export type CopilotInput = { text: string; conversationId?: string; webSearch?: boolean; deepResearch?: boolean; thinkingLevel?: CopilotThinkingLevel; replyStyle?: CopilotReplyStyle; useEmojis?: boolean; uiLanguage?: string; isNewConversation?: boolean; history?: CopilotHistoryMessage[]; attachmentKind?: 'image' | 'document' | 'video' | 'audio'; includeCreditSummary?: boolean };
+export type CopilotWorkspaceFacts = {
+  tenantId?: string;
+  workspaceName?: string;
+  leads?: number;
+  products?: number;
+  funnels?: number;
+  websites?: number;
+  forms?: number;
+  bookings?: number;
+  calendars?: number;
+};
+export type CopilotInput = { text: string; conversationId?: string; webSearch?: boolean; deepResearch?: boolean; thinkingLevel?: CopilotThinkingLevel; replyStyle?: CopilotReplyStyle; useEmojis?: boolean; uiLanguage?: string; isNewConversation?: boolean; history?: CopilotHistoryMessage[]; attachmentKind?: 'image' | 'document' | 'video' | 'audio'; includeCreditSummary?: boolean; workspaceId?: string; workspaceFacts?: CopilotWorkspaceFacts };
 export type CopilotResponse = { text?: string; grounded?: boolean; followUps?: string[]; conversationId?: string; leads?: ApiRecord[]; href?: string; hrefLabel?: string; form?: CopilotForm | null; draft?: ApiRecord | null; conversation?: ApiRecord; creditsDeducted?: number; remainingCredits?: number | null };
 export type CopilotActionInput = { kind: CopilotFormKind; values: Record<string, string>; conversationId?: string; formId?: string; record?: ApiRecord; requestId?: string; uiLanguage?: string; replyStyle?: CopilotReplyStyle; useEmojis?: boolean };
 export type TrackId = 'bookings' | 'products' | 'funnels' | 'meta' | 'copilot' | 'webchat';
@@ -621,7 +632,7 @@ export const gosApi = {
   smartReply: (question: string) => meteredRequest<{ test: PlaygroundTest }>({ action: 'inboxSmartReply', payload: { question } }),
   grade: (testId: string, verdict: string, note = '') => gosRequest<{ test: PlaygroundTest }>(`/ai/playground/${id(testId)}/grade`, { method: 'POST', body: { verdict, note } }),
   copilotConversations: (signal?: AbortSignal) => gosRequest<{ conversations: ApiRecord[] }>('/ai/copilot/conversations', { signal }),
-  copilot: (body: CopilotInput, signal?: AbortSignal) => gosRequest<CopilotResponse>('/ai/copilot', { method: 'POST', body, signal }),
+  copilot: (body: CopilotInput, signal?: AbortSignal) => gosRequest<CopilotResponse>('/ai/copilot', { method: 'POST', body, signal, timeoutMs: 120000 }),
   copilotStream: async (body: CopilotInput, handlers: GosStreamHandlers = {}, signal?: AbortSignal): Promise<CopilotResponse> => {
     try {
       return await gosStreamRequest<CopilotResponse>('/ai/copilot/stream', body, handlers, signal);
@@ -635,14 +646,14 @@ export const gosApi = {
     }
   },
   submitCopilotAction: async (body: CopilotActionInput, signal?: AbortSignal) => {
-    const res = await gosRequest<{ ok: boolean; kind: CopilotFormKind; formId?: string | null; recordId?: string; message: string; href?: string; hrefLabel?: string; leads?: ApiRecord[] | null; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; createdProducts?: ApiRecord[] | null; createdCalendar?: ApiRecord | null; conversation?: ApiRecord | null }>('/ai/copilot/action', { method: 'POST', body, signal });
+    const res = await gosRequest<{ ok: boolean; kind: CopilotFormKind; formId?: string | null; recordId?: string; message: string; href?: string; hrefLabel?: string; leads?: ApiRecord[] | null; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; createdProducts?: ApiRecord[] | null; createdCalendar?: ApiRecord | null; conversation?: ApiRecord | null }>('/ai/copilot/action', { method: 'POST', body, signal, timeoutMs: 240000 });
     if (typeof window !== 'undefined' && (body.kind === 'update_assistant' || body.kind === 'create_knowledge')) {
       window.dispatchEvent(new Event('gos:ai-status-changed'));
     }
     return res;
   },
-  transcribeCopilotAudio: (body: { audio: string; format: string; language?: string } | FormData, signal?: AbortSignal) => gosRequest<{ transcript: string }>('/ai/copilot/transcribe', { method: 'POST', body, signal }),
-  copilotVoice: (body: { audio: string; format: string; conversationId?: string; requestId?: string; focus?: string; thinkingLevel?: CopilotThinkingLevel; replyStyle?: CopilotReplyStyle; useEmojis?: boolean; uiLanguage?: string; language?: string; isNewConversation?: boolean; history?: CopilotHistoryMessage[] }, signal?: AbortSignal) => gosRequest<ApiRecord>('/ai/copilot/voice', { method: 'POST', body, signal }),
+  transcribeCopilotAudio: (body: { audio: string; format: string; language?: string } | FormData, signal?: AbortSignal) => gosRequest<{ transcript: string }>('/ai/copilot/transcribe', { method: 'POST', body, signal, timeoutMs: 180000 }),
+  copilotVoice: (body: { audio: string; format: string; conversationId?: string; requestId?: string; focus?: string; thinkingLevel?: CopilotThinkingLevel; replyStyle?: CopilotReplyStyle; useEmojis?: boolean; uiLanguage?: string; language?: string; isNewConversation?: boolean; history?: CopilotHistoryMessage[] }, signal?: AbortSignal) => gosRequest<ApiRecord>('/ai/copilot/voice', { method: 'POST', body, signal, timeoutMs: 180000 }),
   copilotVoiceStream: async (body: { audio: string; format: string; conversationId?: string; requestId?: string; focus?: string; thinkingLevel?: CopilotThinkingLevel; replyStyle?: CopilotReplyStyle; useEmojis?: boolean; uiLanguage?: string; language?: string; isNewConversation?: boolean; history?: CopilotHistoryMessage[] }, handlers: GosStreamHandlers = {}, signal?: AbortSignal): Promise<ApiRecord> => {
     try {
       return await gosStreamRequest<ApiRecord>('/ai/copilot/voice/stream', body, handlers, signal);
@@ -657,7 +668,7 @@ export const gosApi = {
   submitFunnelFeedback: (assetId: string, body: { rating: -1 | 0 | 1; note?: string }) =>
     gosRequest<{ ok: boolean; rating: number; lessonsCount: number }>(`/ai/copilot/funnels/${id(assetId)}/feedback`, { method: 'POST', body }),
   evolveFunnel: (assetId: string, body: { instruction: string; brief?: Record<string, string>; uiLanguage?: string }) =>
-    gosRequest<{ ok: boolean; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; message: string }>(`/ai/copilot/funnels/${id(assetId)}/evolve`, { method: 'POST', body }),
+    gosRequest<{ ok: boolean; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; message: string }>(`/ai/copilot/funnels/${id(assetId)}/evolve`, { method: 'POST', body, timeoutMs: 240000 }),
   conversations: (signal?: AbortSignal) => statusRead<{ conversations: ApiRecord[] }>('/inbox/conversations', 3000, signal),
   conversation: (conversationId: string, signal?: AbortSignal) => {
     signal?.throwIfAborted();
@@ -696,6 +707,11 @@ export const gosApi = {
   reactToMessage: (conversationId: string, messageId: string, emoji: string | null) =>
     gosRequest<{ message: ApiRecord }>(`/inbox/conversations/${id(conversationId)}/messages/${id(messageId)}/reaction`, { method: 'PUT', body: { emoji } }),
   setConversationAi: (conversationId: string, ai_auto_reply: boolean) => gosRequest<{ conversation: ApiRecord }>(`/inbox/conversations/${id(conversationId)}/ai`, { method: 'PATCH', body: { ai_auto_reply } }),
+  setConversationHandling: (conversationId: string, handling_mode: 'ai_handling' | 'human_handling' | 'ai_paused', reason?: string) =>
+    gosRequest<{ conversation: ApiRecord }>(`/inbox/conversations/${id(conversationId)}/handling`, {
+      method: 'PATCH',
+      body: reason ? { handling_mode, reason } : { handling_mode },
+    }),
   triggerConversationAiReply: (conversationId: string) => gosRequest<{ conversation: ApiRecord; message: ApiRecord | null; outcome: string }>(`/inbox/conversations/${id(conversationId)}/ai-reply`, { method: 'POST', body: {} }),
   deleteConversation: (conversationId: string) => gosRequest<{ deleted: boolean }>(`/inbox/conversations/${id(conversationId)}`, { method: 'DELETE' }),
   inboxSummary: (signal?: AbortSignal) => gosRequest<{ conversations_today: number; needed_team: number; conversations: ApiRecord[] }>('/inbox/summary', { signal }),
@@ -728,4 +744,46 @@ export const gosApi = {
   bulkLeads: (lead_ids: string[], action: 'tag' | 'owner' | 'stage' | 'delete', value?: string) => gosRequest('/crm/leads/bulk', { method: 'POST', body: { lead_ids, action, ...(value === undefined ? {} : { value }) } }),
   importLeads: (body: ApiRecord) => gosRequest('/crm/leads/import', { method: 'POST', body, retries: 2 }),
   exportLeads: (pipelineId: string) => gosRequest<string>(`/crm/leads/export?pipeline_id=${id(pipelineId)}`, { csv: true }),
+
+  // Ask UpKlick Central AI Brain (Capabilities, 4-Layer Memory, Tasks/Approvals, Proactive Insights, External Integrations, Browser)
+  uploadCopilotAttachment: (conversationId: string, file: File) => {
+    const form = new FormData();
+    form.append('conversationId', conversationId);
+    form.append('file', file);
+    return gosRequest<{ attachment: { id: string; conversation_id: string; filename: string; mime_type: string; kind: string; size_bytes: number; excerpt: string } }>('/ai/copilot/attachments', { method: 'POST', body: form, timeoutMs: 180000 });
+  },
+  updateCopilotConversation: (conversationId: string, body: { title?: string; pinned?: boolean }) =>
+    gosRequest<{ conversation: ApiRecord }>(`/ai/copilot/conversations/${id(conversationId)}`, { method: 'PATCH', body }),
+  deleteCopilotConversation: (conversationId: string) =>
+    gosRequest<{ deleted: boolean }>(`/ai/copilot/conversations/${id(conversationId)}`, { method: 'DELETE' }),
+  brainCapabilities: (signal?: AbortSignal) => gosRequest<ApiRecord>('/ai/brain/capabilities', { signal }),
+  brainMemories: (layer?: string, signal?: AbortSignal) => gosRequest<{ memories: ApiRecord[] }>(`/ai/brain/memory${layer ? `?layer=${encodeURIComponent(layer)}` : ''}`, { signal }),
+  saveBrainMemory: (body: { layer: 'business' | 'personal' | 'project' | 'operational'; key?: string; title: string; content: string; metadata?: ApiRecord }) =>
+    gosRequest<{ memory: ApiRecord }>('/ai/brain/memory', { method: 'POST', body }),
+  deleteBrainMemory: (memoryId: number) => gosRequest<{ deleted: boolean }>(`/ai/brain/memory/${memoryId}`, { method: 'DELETE' }),
+  brainTasks: (signal?: AbortSignal) => gosRequest<{ tasks: ApiRecord[] }>('/ai/brain/tasks', { signal }),
+  approveBrainTaskStep: (taskId: string, approvalId: string, note = '') =>
+    gosRequest<{ task: ApiRecord }>(`/ai/brain/tasks/${id(taskId)}/approvals/${id(approvalId)}/approve`, { method: 'POST', body: { note } }),
+  rejectBrainTaskStep: (taskId: string, approvalId: string, note = '') =>
+    gosRequest<{ task: ApiRecord }>(`/ai/brain/tasks/${id(taskId)}/approvals/${id(approvalId)}/reject`, { method: 'POST', body: { note } }),
+  pauseBrainTask: (taskId: string) => gosRequest<{ task: ApiRecord }>(`/ai/brain/tasks/${id(taskId)}/pause`, { method: 'POST', body: {} }),
+  resumeBrainTask: (taskId: string) => gosRequest<{ task: ApiRecord }>(`/ai/brain/tasks/${id(taskId)}/resume`, { method: 'POST', body: {} }),
+  cancelBrainTask: (taskId: string) => gosRequest<{ task: ApiRecord }>(`/ai/brain/tasks/${id(taskId)}/cancel`, { method: 'POST', body: {} }),
+  brainInsights: (signal?: AbortSignal) => gosRequest<{ insights: ApiRecord[] }>('/ai/brain/insights', { signal }),
+  runBrainReview: (type: 'daily' | 'weekly' = 'daily') =>
+    gosRequest<{ type: string; generated: ApiRecord[]; insights: ApiRecord[] }>('/ai/brain/insights/run-review', { method: 'POST', body: { type } }),
+  actOnBrainInsight: (insightId: string) =>
+    gosRequest<{ insight: ApiRecord; task: ApiRecord }>(`/ai/brain/insights/${id(insightId)}/act`, { method: 'POST', body: {} }),
+  dismissBrainInsight: (insightId: string) =>
+    gosRequest<{ insight: ApiRecord }>(`/ai/brain/insights/${id(insightId)}/dismiss`, { method: 'POST', body: {} }),
+  aiIntegrations: (signal?: AbortSignal) => gosRequest<{ integrations: ApiRecord }>('/ai/integrations', { signal }),
+  startGoogleIntegration: () => gosRequest<{ url: string }>('/ai/integrations/google/start', { method: 'POST', body: {} }),
+  testAiIntegration: (provider: string) => gosRequest<{ ok: boolean; status: ApiRecord }>(`/ai/integrations/${id(provider)}/test`, { method: 'POST', body: {} }),
+  disconnectAiIntegration: (provider: string) => gosRequest<{ disconnected: boolean }>(`/ai/integrations/${id(provider)}`, { method: 'DELETE' }),
+  brainBrowserSessions: (signal?: AbortSignal) => gosRequest<{ sessions: ApiRecord[] }>('/ai/brain/browser-sessions', { signal }),
+  createBrowserSession: (body: { mode: 'cloud_browser' | 'user_computer'; target_url?: string; task_id?: string }) =>
+    gosRequest<{ session: ApiRecord }>('/ai/brain/browser-sessions', { method: 'POST', body }),
+  grantBrowserSession: (sessionId: string) => gosRequest<{ session: ApiRecord }>(`/ai/brain/browser-sessions/${id(sessionId)}/grant`, { method: 'POST', body: {} }),
+  stopBrowserSession: (sessionId: string) => gosRequest<{ session: ApiRecord }>(`/ai/brain/browser-sessions/${id(sessionId)}/stop`, { method: 'POST', body: {} }),
+  revokeBrowserSession: (sessionId: string) => gosRequest<{ session: ApiRecord }>(`/ai/brain/browser-sessions/${id(sessionId)}/revoke`, { method: 'POST', body: {} }),
 };

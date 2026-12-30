@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  animate, AnimatePresence, motion, MotionConfig, useInView, useMotionValue, useReducedMotion, useTransform,
+  animate, AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform,
 } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 import type { OfficialLandingCopy } from '../locales';
-import { ease, spring, viewport } from './commerceMotion';
+import { ease, revealStagger, revealTransition, spring, useGuaranteedReveal } from './commerceMotion';
 
 const TIER_LIMITS = [
   { max: 50, license: 99 },
@@ -20,9 +20,9 @@ function resolveAgencyTier(clients: number) {
 
 const reveal = {
   hidden: { opacity: 0, y: 14 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.48, ease } },
+  visible: { opacity: 1, y: 0, transition: revealTransition },
 };
-const stagger = { visible: { transition: { staggerChildren: 0.06 } } };
+const stagger = { visible: revealStagger };
 
 type CounterProps = { value: number; started: boolean; format: (value: number) => string };
 
@@ -32,7 +32,12 @@ function Counter({ value, started, format }: CounterProps) {
   const text = useTransform(amount, n => format(n));
   const previous = useRef<number | null>(null);
   useEffect(() => {
-    if (!started || reduced) return;
+    if (reduced) {
+      amount.set(value);
+      previous.current = value;
+      return;
+    }
+    if (!started) return;
     const first = previous.current === null;
     previous.current = value;
     const control = animate(amount, value, first
@@ -56,11 +61,13 @@ function Formula({ template, amounts, ...counter }: Omit<CounterProps, 'value'> 
     i % 2 ? <Counter key={part} value={amounts[part]} {...counter} /> : part);
 }
 
-export function ProfitCalculatorSection({ copy, language, onStartNow }: {
+export const ProfitCalculatorSection = memo(function ProfitCalculatorSection({ copy, language, onStartNow }: {
   copy: OfficialLandingCopy['calculator']; language: string; onStartNow: () => void;
 }) {
+  const sectionRef = useRef<HTMLElement>(null);
   const card = useRef<HTMLDivElement>(null);
-  const started = useInView(card, { once: true, amount: 0.25 });
+  const revealed = useGuaranteedReveal(sectionRef);
+  const started = useGuaranteedReveal(card);
   const reduced = useReducedMotion();
   const [clients, setClients] = useState<number | ''>(10);
   const [price, setPrice] = useState(297);
@@ -86,16 +93,15 @@ export function ProfitCalculatorSection({ copy, language, onStartNow }: {
   ];
 
   return (
-    <MotionConfig reducedMotion="user">
-      <motion.section className="olp-band olp-band--tinted" id="profit-calc" aria-labelledby="olp-calc-title"
-        initial="hidden" whileInView="visible" viewport={viewport} variants={stagger}>
-        <div className="lp-container">
+    <motion.section ref={sectionRef} className="olp-band olp-band--tinted" id="profit-calc" aria-labelledby="olp-calc-title"
+      initial="hidden" animate={revealed ? 'visible' : 'hidden'} variants={stagger}>
+      <div className="lp-container">
           <motion.span variants={reveal} className="olp-eyebrow">{copy.eyebrow}</motion.span>
           <motion.h2 variants={reveal} id="olp-calc-title" className="olp-h2">{copy.title}</motion.h2>
           <motion.p variants={reveal} className="olp-lead">{copy.subtitle}</motion.p>
           <motion.div className="olp-calc-card" ref={card} variants={{
             hidden: { opacity: 0, y: 22, scale: 0.97 },
-            visible: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.55, ease, delayChildren: 0.15 } },
+            visible: { opacity: 1, y: 0, scale: 1, transition: revealTransition },
           }}>
             <motion.div className="olp-calc-sliders" variants={stagger}>
               {sliders.map(({ id, label, min, max, step, value, change }) => (
@@ -168,6 +174,5 @@ export function ProfitCalculatorSection({ copy, language, onStartNow }: {
           </motion.div>
         </div>
       </motion.section>
-    </MotionConfig>
   );
-}
+});

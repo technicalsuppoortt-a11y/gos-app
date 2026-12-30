@@ -51,10 +51,14 @@ export function deskError(error: unknown, t: Copy): string {
     case 'file-empty': return t('Nothing could be read in this file. Write the text yourself.', 'تعذرت قراءة أي شيء في هذا الملف. اكتب النص بنفسك.');
     case 'voice': return t('The AI voice did not answer. Try again in a minute.', 'لم يرد صوت الذكاء الاصطناعي. حاول مرة أخرى بعد دقيقة.');
     case 'voice-off': return t('The platform has not turned on the AI voice yet.', 'لم تفعّل المنصة صوت الذكاء الاصطناعي بعد.');
+    case 'try-off': return t('The platform has switched off the test.', 'أوقفت المنصة التجربة.');
+    case 'try-used': return t('You have used all of your tests. Ask your admin for more.', 'استخدمت كل تجاربك. اطلب المزيد من المسؤول.');
     case 'too-many': return t('You reached today\'s limit. Try again tomorrow.', 'وصلت إلى الحد الأقصى لليوم. حاول غدًا.');
     case 'answers': return t('Write what they say and a short hint. You can keep up to 40 answers.', 'اكتب ما يقوله العميل وتلميحًا قصيرًا. يمكنك حفظ 40 إجابة كحد أقصى.');
     case 'no-texts': return t('Add your script or an offer first. The AI writes only from your own texts.', 'أضف نص المبيعات أو عرضًا أولًا. يكتب الذكاء الاصطناعي من نصوصك فقط.');
     case 'ai-off': return t('The platform has no AI key yet, so the AI cannot write. You can still add answers yourself.', 'لا يوجد مفتاح ذكاء اصطناعي في المنصة بعد، لذلك لا يمكنه الكتابة. ما زال بإمكانك إضافة الإجابات بنفسك.');
+    case 'face': return t('Choose how the AI assistant looks.', 'اختر شكل المساعد الذكي.');
+    case 'face-used': return t('Visitors see this face now. Choose another one and save first.', 'يرى الزوار هذا الوجه الآن. اختر وجهًا آخر واحفظ أولًا.');
     case 'ai-closed': return t('The AI is not open for this account. Ask your admin to open it.', 'المساعد الذكي غير مفتوح لهذا الحساب. اطلب من المسؤول فتحه.');
     case 'ai': return t('The AI did not answer. Try again in a minute.', 'لم يرد الذكاء الاصطناعي. حاول مرة أخرى بعد دقيقة.');
     case 'customer': return t('Enter the customer\'s name.', 'اكتب اسم العميل.');
@@ -95,6 +99,8 @@ export function controlError(error: unknown, t: Copy): string {
     case 'minutes': return t('Enter a whole number of minutes, from 1 to 1,000,000.', 'اكتب عدد الدقائق كرقم صحيح من 1 إلى 1000000.');
     case 'longestCall': return t('Enter 5 to 120 minutes.', 'اكتب من 5 إلى 120 دقيقة.');
     case 'aiMinutes': return t('Enter a whole number of AI minutes, from 0 to 1,000,000.', 'اكتب عدد دقائق الذكاء الاصطناعي كرقم صحيح من 0 إلى 1000000.');
+    case 'tryMinutes': return t('Enter 0 to 30 minutes.', 'اكتب من 0 إلى 30 دقيقة.');
+    case 'tryTimes': return t('Enter 1 to 1,000 tests.', 'اكتب من 1 إلى 1000 تجربة.');
     case 'longestAi': return t('Enter 2 to 30 minutes.', 'اكتب من 2 إلى 30 دقيقة.');
     case 'key': return t('This does not look like a key for this voice. Copy it again from the page where you made it.', 'هذا لا يبدو مفتاحًا لهذا الصوت. انسخه مرة أخرى من الصفحة التي أنشأته فيها.');
     case 'key-refused': return t('This key was not accepted. Check that it is active, then try again.', 'لم يُقبل هذا المفتاح. تأكد أنه مفعّل ثم حاول مرة أخرى.');

@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../../store';
@@ -10,7 +11,6 @@ import {
   MergedProblemSection,
   RealResultsSection,
 } from '../landing/LandingUpgradeSections';
-import { AdminTrialSignupModal } from '../landing/AdminTrialSignupModal';
 import '../landing/landing.css';
 import '../landing/launch-brand-preview.css';
 import '../landing/landing-sections-polish.css';
@@ -33,8 +33,17 @@ import { AiBusinessManagerSection } from './sections/AiBusinessManagerSection';
 import { OfficialComparisonSection } from './sections/OfficialComparisonSection';
 import { ProfitCalculatorSection } from './sections/ProfitCalculatorSection';
 import { OfficialPricingFaqSection } from './sections/OfficialPricingFaqSection';
+import { revealMargin } from './sections/commerceMotion';
+
+const LazyAdminTrialSignupModal = lazy(() =>
+  import('../landing/AdminTrialSignupModal').then(m => ({ default: m.AdminTrialSignupModal })),
+);
+const MemoMergedProblemSection = memo(MergedProblemSection);
+const MemoLiveMobileAiDemo = memo(LiveMobileAiDemo);
+const MemoRealResultsSection = memo(RealResultsSection);
 
 export const OfficialLandingPage: React.FC = () => {
+  const { hash } = useLocation();
   const language = useSelector((state: RootState) => state.ui.language);
   const official = useMemo(() => getOfficialLandingCopy(language), [language]);
   const baseCopy = useMemo(() => landingContent[language] ?? landingContent.en, [language]);
@@ -42,7 +51,6 @@ export const OfficialLandingPage: React.FC = () => {
 
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [activeId, setActiveId] = useState('marketing');
   const [videoOpen, setVideoOpen] = useState(false);
   const [trialOpen, setTrialOpen] = useState(false);
 
@@ -64,6 +72,27 @@ export const OfficialLandingPage: React.FC = () => {
   const openVideo = useCallback(() => setVideoOpen(true), []);
   const closeVideo = useCallback(() => setVideoOpen(false), []);
 
+  // The registration link can arrive before the route or its fonts have loaded.
+  useLayoutEffect(() => {
+    if (hash !== '#pricing') return;
+    const pricing = rootRef.current?.querySelector('#pricing');
+    if (!pricing) return;
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    const align = () => {
+      if (!controller.signal.aborted) pricing.scrollIntoView({ block: 'start', behavior: 'instant' });
+    };
+    for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+      window.addEventListener(event, stop, { passive: true, signal: controller.signal });
+    }
+    align();
+    void document.fonts.ready.then(() => {
+      align();
+      stop();
+    });
+    return stop;
+  }, [hash]);
+
   useEffect(() => {
     document.title = official.meta.title;
     let meta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
@@ -79,8 +108,11 @@ export const OfficialLandingPage: React.FC = () => {
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    const nodes = Array.from(root.querySelectorAll<HTMLElement>('.lp-reveal, .lp-stagger'));
-    const revealAll = () => nodes.forEach(node => node.classList.add('is-drawn'));
+    const nodes = Array.from(root.querySelectorAll<HTMLElement>('.lp-reveal, .lp-stagger, .olp-architecture'));
+    const markNode = (node: Element) => {
+      node.classList.add('is-in', 'is-drawn');
+    };
+    const revealAll = () => nodes.forEach(markNode);
     if (
       typeof IntersectionObserver === 'undefined' ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -92,42 +124,16 @@ export const OfficialLandingPage: React.FC = () => {
       entries => {
         entries.forEach(entry => {
           if (entry.isIntersecting) {
-            entry.target.classList.add('is-drawn');
+            markNode(entry.target);
             observer.unobserve(entry.target);
           }
         });
       },
-      { threshold: 0, rootMargin: '0px 0px -24px 0px' },
+      { rootMargin: revealMargin },
     );
     nodes.forEach(node => observer.observe(node));
     return () => observer.disconnect();
   }, [language]);
-
-  // Active scroll-spy for sticky navbar links.
-  const sectionIds = useMemo(
-    () => [
-      ...official.nav.links.map(l => l.id),
-      ...official.nav.extraLinks.map(l => l.id),
-    ],
-    [official.nav.links, official.nav.extraLinks],
-  );
-
-  useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      entries => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) setActiveId(entry.target.id);
-        });
-      },
-      { rootMargin: '-28% 0px -56% 0px' },
-    );
-    sectionIds.forEach(id => {
-      const node = document.getElementById(id);
-      if (node) observer.observe(node);
-    });
-    return () => observer.disconnect();
-  }, [sectionIds]);
 
   const footerNavLinks = useMemo(
     () => [...official.nav.links, ...official.nav.extraLinks],
@@ -139,7 +145,6 @@ export const OfficialLandingPage: React.FC = () => {
       <div ref={rootRef} className="lp olp landing-page" dir={dir} lang={language}>
         <OfficialNavbar
           copy={official.nav}
-          activeId={activeId}
           loginUrl="/login"
           onStartNow={openTrial}
         />
@@ -154,7 +159,7 @@ export const OfficialLandingPage: React.FC = () => {
           />
 
           {/* Cloned Foundation: Problem & Opportunity */}
-          <MergedProblemSection copy={baseCopy} opportunity={wlBundle.s2} />
+          <MemoMergedProblemSection copy={baseCopy} opportunity={wlBundle.s2} />
 
           {/* Cloned Foundation: AI Follow-Up System Diagram */}
           <OfficialSolutionSection copy={baseCopy} />
@@ -178,7 +183,7 @@ export const OfficialLandingPage: React.FC = () => {
           />
 
           {/* Cloned Foundation: Live 4-Channel AI Follow-Up Phone Demo */}
-          <LiveMobileAiDemo copy={baseCopy} channelCopy={wlBundle.demoChannels} />
+          <MemoLiveMobileAiDemo copy={baseCopy} channelCopy={wlBundle.demoChannels} />
 
           {/* NEW #5: Live AI Sales Meeting (Ad Campaign -> Live Video Call + AI Co-Pilot Checklist) */}
           <AiSalesMeetingSection
@@ -203,7 +208,7 @@ export const OfficialLandingPage: React.FC = () => {
           <OfficialPricingFaqSection copy={official.pricing} onStartNow={openTrial} />
 
           {/* Cloned Foundation: Real Results */}
-          <RealResultsSection copy={baseCopy} upgrade={wlBundle.resultsUpgrade} onStartNow={openTrial} />
+          <MemoRealResultsSection copy={baseCopy} upgrade={wlBundle.resultsUpgrade} onStartNow={openTrial} />
         </main>
 
         <OfficialFooter
@@ -215,13 +220,17 @@ export const OfficialLandingPage: React.FC = () => {
         />
 
         {videoOpen && <OfficialVideoModal copy={baseCopy} onClose={closeVideo} />}
-        <AdminTrialSignupModal
-          open={trialOpen}
-          onClose={closeTrial}
-          copy={wlBundle.trialModal}
-          loginUrl="/login"
-          language={language}
-        />
+        {trialOpen && (
+          <Suspense fallback={null}>
+            <LazyAdminTrialSignupModal
+              open={trialOpen}
+              onClose={closeTrial}
+              copy={wlBundle.trialModal}
+              loginUrl="/login"
+              language={language}
+            />
+          </Suspense>
+        )}
         <OfficialScrollTop label={baseCopy.nav.top} />
       </div>
     </MotionConfig>

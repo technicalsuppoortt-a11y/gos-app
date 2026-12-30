@@ -1,9 +1,9 @@
-import type { PointerEvent, ReactNode } from 'react';
+import { useCallback, useRef, type ReactNode } from 'react';
 import {
   ArrowRight, CirclePlay, Layers, ShoppingCart, type LucideIcon,
 } from 'lucide-react';
 import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
-import { ease, spring, viewport } from './commerceMotion';
+import { revealStagger, revealTransition, spring, useDesktopFinePointer, useGuaranteedReveal, useTiltPointer } from './commerceMotion';
 import type { OfficialLandingCopy } from '../locales';
 
 type EditorialProps = {
@@ -16,14 +16,16 @@ type EditorialProps = {
 
 const rise = {
   hidden: { opacity: 0, y: 16 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.55, ease } },
+  visible: { opacity: 1, y: 0, transition: revealTransition },
 };
-const cascade = { visible: { transition: { staggerChildren: 0.045 } } };
+const cascade = { visible: revealStagger };
 
 export function Editorial({ copy, icons, section, onStartNow, onWatchDemo }: EditorialProps) {
   const Badge = section === 'funnels' ? Layers : ShoppingCart;
+  const copyRef = useRef<HTMLDivElement>(null);
+  const revealed = useGuaranteedReveal(copyRef);
   return (
-    <motion.div className="fb-copy" initial="hidden" whileInView="visible" viewport={viewport} variants={cascade}>
+    <motion.div ref={copyRef} className="fb-copy" initial="hidden" animate={revealed ? 'visible' : 'hidden'} variants={cascade}>
       <motion.span variants={rise} className="olp-eyebrow">
         <Badge size={17} aria-hidden />{copy.badge}
       </motion.span>
@@ -42,7 +44,7 @@ export function Editorial({ copy, icons, section, onStartNow, onWatchDemo }: Edi
           );
         })}
       </motion.div>
-      <motion.div className="olp-dual-ctas" variants={{ ...rise, visible: { ...rise.visible, transition: { ...rise.visible.transition, delay: 0.24 } } }}>
+      <motion.div className="olp-dual-ctas" variants={rise}>
         <button type="button" className="olp-btn-primary" onClick={onStartNow}>
           {copy.primaryCta}<ArrowRight size={17} className="fb-arrow" aria-hidden />
         </button>
@@ -57,24 +59,29 @@ export function Editorial({ copy, icons, section, onStartNow, onWatchDemo }: Edi
 export function TiltScene({ children, running, className }: {
   children: ReactNode; running: boolean; className: string;
 }) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const desktop = useDesktopFinePointer();
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   const rotateX = useTransform(useSpring(y, spring), [-0.5, 0.5], [2.5, -2.5]);
   const rotateY = useTransform(useSpring(x, spring), [-0.5, 0.5], [-2.5, 2.5]);
-  function tilt(event: PointerEvent<HTMLDivElement>) {
-    if (!running || event.pointerType !== 'mouse' ||
-        !window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    x.set((event.clientX - rect.left) / rect.width - 0.5);
-    y.set((event.clientY - rect.top) / rect.height - 0.5);
-  }
-  function reset() {
+  const handleMove = useCallback((nx: number, ny: number) => {
+    x.set(nx * 0.5);
+    y.set(ny * 0.5);
+  }, [x, y]);
+  const reset = useCallback(() => {
     x.set(0);
     y.set(0);
-  }
+  }, [x, y]);
+  const pointerHandlers = useTiltPointer({
+    enabled: running && desktop,
+    targetRef: stageRef,
+    onMove: handleMove,
+    onReset: reset,
+  });
   return (
-    <div className="fb-stage" onPointerMove={tilt} onPointerLeave={reset} onPointerCancel={reset}>
-      <motion.div className={className} style={running ? { rotateX, rotateY } : {}}>
+    <div ref={stageRef} className="fb-stage" {...pointerHandlers}>
+      <motion.div className={className} style={running && desktop ? { rotateX, rotateY } : undefined}>
         {children}
       </motion.div>
     </div>

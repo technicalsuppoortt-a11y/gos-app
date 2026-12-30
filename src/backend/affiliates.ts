@@ -248,6 +248,7 @@ export interface AffiliateCommissionRecord {
   grossAmount: number;
   commissionRate: number;
   commissionType: AffiliateCommissionType;
+  pendingTransferId?: string;
   commissionAmount: number;
   platformNetAmount: number;
   qualificationDays?: number;
@@ -876,6 +877,7 @@ function normalizeCommissionDoc(id: string, raw: Record<string, unknown>): Affil
     grossAmount: num(raw.grossAmount),
     commissionRate: num(raw.commissionRate),
     commissionType: raw.commissionType === 'first_payment' ? 'first_payment' : 'recurring',
+    pendingTransferId: String(raw.pendingTransferId || ''),
     commissionAmount: num(raw.commissionAmount),
     platformNetAmount: num(raw.platformNetAmount),
     ...(Number.isFinite(Number(raw.qualificationDays)) ? { qualificationDays: Math.round(Number(raw.qualificationDays)) } : {}),
@@ -1493,6 +1495,25 @@ export async function syncMaturedAffiliateCommissions(): Promise<{
   checkedCount: number;
 }> {
   return callBackend('affiliateService', { operation: 'syncMaturedCommissions' }, 45000);
+}
+
+export async function submitAffiliateTransfer(input: {
+  attemptId: string;
+  operation: 'checkAffiliatePayout';
+} | {
+  operation: 'payAffiliateWallet';
+  attemptId: string;
+  affiliateId: string;
+  commissionIds: string[];
+  payoutMethod: AffiliatePayoutMethod;
+  payoutDestination: string;
+  amountUsd: number;
+  amountEgp: number;
+  currency: string;
+  debit: number;
+  note: string;
+}): Promise<{ status: 'success' | 'pending' | 'failed'; amountUsd: number; payoutMethod: AffiliatePayoutMethod }> {
+  return callBackend('affiliateService', input, 45000);
 }
 
 export async function recordManualAffiliatePayout(input: {

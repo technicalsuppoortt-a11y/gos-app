@@ -17,7 +17,11 @@ export type SlideLook = 'cover' | 'steps' | 'list' | 'compare' | 'facts' | 'quot
 export type ShownFile = { id: string; kind: string; title: string; url: string };
 /** What the salesperson has put on the visitor's screen. */
 export type Shown = {
-  kind?: 'slide' | 'image' | 'pdf' | 'video' | 'file' | 'offer' | 'folder' | 'link' | 'agreement';
+  kind?: 'slide' | 'image' | 'pdf' | 'video' | 'file' | 'offer' | 'folder' | 'link' | 'agreement' | 'booking';
+  /** The booking page that opens inside the call. */
+  slug?: string;
+  /** What the visitor told the salesperson or the assistant, so they do not type it again there. */
+  visitor?: { name?: string; phone?: string; email?: string };
   id?: string; title?: string; body?: string; url?: string; button?: string; look?: SlideLook;
   price?: string; lines?: { label: string; value: string }[];
   files?: ShownFile[];
@@ -49,6 +53,8 @@ export type SalesCall = {
   told?: boolean;
   /** The recording has a picture: of what is shown and our side, or of their camera too. */
   picture?: 'team' | 'all';
+  /** The visitor's browser records while the AI assistant is on the call. */
+  recordAi?: 'sound' | 'film';
   mayListen?: boolean;
   /** Whose AI may translate the chat, for browsers that can't do it themselves. */
   translate?: 'google' | 'openai';

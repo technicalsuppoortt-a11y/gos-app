@@ -26,7 +26,7 @@ try {
     await rep.getByRole('radio', { name: 'Off', exact: true, checked: true }).waitFor();
     slug = (await desk.get()).data().slug;
     assert.equal(await rep.getByRole('textbox', { name: 'Your call link' }).inputValue(), `${site.origin}/live/${slug}`);
-    await rep.getByRole('button', { name: 'Start taking calls' }).click();
+    await rep.getByRole('radio', { name: 'Available', exact: true }).click();
     await rep.getByRole('radio', { name: 'Available', checked: true }).waitFor();
     await rep.getByText('Available: 1').waitFor();
     await shot(rep, 'd1-desk-en');
@@ -65,14 +65,14 @@ try {
   });
 
   await step('settings are saved, and a mistake is explained', async () => {
-    await rep.getByRole('button', { name: 'Settings', exact: true }).click();
+    await rep.getByRole('button', { name: 'Settings', exact: true }).click(); const part = name => rep.getByRole('tab', { name, exact: true }).click(); await part('If nobody can answer');
     await rep.getByRole('switch', { name: 'Pick a time' }).click();
     await rep.getByRole('button', { name: 'Save settings' }).click();
     await rep.getByText('Choose a booking calendar first.').waitFor();
     await rep.getByLabel('Calendar').selectOption({ label: 'Intro call' });
     const plan = rep.locator('section').filter({ has: rep.getByRole('heading', { name: 'Your plan' }) }).last();
-    await plan.getByText('1 of 5').waitFor(); await plan.getByText('0 of 3,000').waitFor();
-    await rep.getByLabel('Big line').fill('Talk to a real person now');
+    await part('Your plan'); await plan.getByText('1 of 5').waitFor(); await plan.getByText('0 of 3,000').waitFor();
+    await part('The page visitors open'); await rep.getByLabel('Big line').fill('Talk to a real person now');
     await rep.getByLabel('First language').selectOption('en');
     await rep.getByRole('button', { name: 'Save settings' }).click();
     await rep.getByText('Saved', { exact: true }).waitFor();
@@ -121,7 +121,7 @@ try {
     await rep.getByRole('button', { name: 'Share the folder' }).click();
     await visitor.getByRole('link', { name: /Price list/ }).waitFor();
     await rep.getByRole('button', { name: 'Send the calendar' }).click();
-    assert.match(await visitor.getByRole('link', { name: 'Open the calendar' }).getAttribute('href'), /\/book\/intro-call$/);
+    assert.match(await visitor.locator('.slv-booking iframe').getAttribute('src'), /^\/book\/intro-call\?in=call/);
     await rep.getByRole('button', { name: 'Send another link' }).click();
     await rep.getByLabel('Link', { exact: true }).fill('http://not-safe.example.com');
     await rep.getByRole('button', { name: 'Show it to them' }).click();
@@ -217,7 +217,7 @@ try {
   let other;
   await step('in turns, passing a call rings the next person, in Arabic', async () => {
     other = await open(`${dashboard}?as=omar&lang=ar`);
-    await other.getByRole('button', { name: 'ابدأ استقبال المكالمات' }).click();
+    await other.getByRole('radio', { name: 'متاح', exact: true }).click();
     assert.equal(await other.getByRole('button', { name: 'الإعدادات' }).count(), 0);
     await other.getByText('متاح', { exact: true }).first().waitFor();
     // Sara is next in line, then Omar.
@@ -322,7 +322,7 @@ try {
     await limits.set({ reps: 5, minutes: 1 }); forgetLimits();
     const page = await open(`${dashboard}?as=sara`);
     await page.getByText("This month's minutes are used up", { exact: false }).waitFor();
-    await page.getByRole('radio', { name: 'Available' }).click();
+    await page.getByRole('radio', { name: 'Available', exact: true }).click();
     await page.getByRole('radio', { name: 'Available', checked: true }).waitFor();
     await shot(page, 'd20-used-up');
     const guest = await open(`/live/${slug}`, { phone: true });

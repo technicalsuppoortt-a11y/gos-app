@@ -132,7 +132,7 @@ try {
     const { show } = await mona.shared();
     assert.equal(show.kind, 'offer'); assert.equal(show.url, `/product-preview/product-excel-1?workspace=${owner.tenantId}&view=checkout`); assert.deepEqual(show.lines, items[0].lines);
     await mona.does('show_booking');
-    assert.equal((await mona.shared()).show.url, '/book/intro-call'); assert.equal((await mona.shared()).show.title, 'اختر موعدًا');
+    { const { kind, slug: page, title } = (await mona.shared()).show; assert.deepEqual([kind, page, title], ['booking', 'intro-call', 'اختر موعدًا']); }
     await mona.does('hide_item'); assert.deepEqual((await mona.shared()).show, {});
     await mona.does('update_notes', { need: 'كورس إكسل للشغل', interest: 'high', nonsense: 'x'.repeat(5000) });
     await mona.does('update_notes', { budget: '1000 جنيه' });
@@ -289,15 +289,28 @@ try {
     await boss.control('save', { ai: { price: 0 } });
   });
 
-  await step('The manager can try it before it is on. Nothing is saved, and the tries of a day are limited', async () => {
+  await step('The manager can try it before it is on. Nothing is saved, and every account has a number of tests in all', async () => {
     const calls = (await owner.desk.collection('calls').get()).size, draft = { ...agent, on: false, business: 'نص جديد لم يُحفظ' };
     await refused(sara.ask('tryAgent', { act: 'join', agent: draft }), 'permission-denied');
     const pass = await owner.ask('tryAgent', { act: 'join', agent: draft }); assert.ok(pass.url && pass.endsAt - Date.now() <= 300_000);
     assert.ok([...google.passes.values()].at(-1).bidiGenerateContentSetup.systemInstruction.parts[0].text.includes('نص جديد لم يُحفظ'));
+    // The super admin gives a test another length: for everyone, for the accounts of one admin, or for one of their own accounts. The closest number counts.
+    let turn = 0; const lasts = async () => Math.round(((await owner.ask('tryAgent', { act: 'join', agent: draft, test: `length-${turn += 1}` })).endsAt - Date.now()) / 60_000);
+    await refused(boss.control('save', { ai: { tryMinutes: 31 } }), 'tryMinutes'); await refused(boss.control('save', { ai: { tryTimes: 0 } }), 'tryTimes'); await refused(boss.control('save', { ai: { tryTimes: 1001 } }), 'tryTimes'); await refused(north.control('save', { row: { id: owner.tenantId, tryTimes: 9 } }), 'not-allowed'); await refused(north.control('save', { ai: { tryMinutes: 9 } }), 'not-allowed'); await refused(north.control('save', { row: { id: owner.tenantId, tryMinutes: 9 } }), 'not-allowed');
+    await boss.control('save', { ai: { tryMinutes: 3 } }); assert.equal(await lasts(), 3); await boss.control('save', { row: { id: 'none', tryMinutes: 4 } }); assert.equal(await lasts(), 4, 'more than usual for these accounts'); assert.equal((await owner.ask('join', { name: 'owner' })).usage.ai.tryMinutes, 4);
+    await boss.control('save', { row: { id: 'none', tryMinutes: 0 } }); await refused(owner.ask('tryAgent', { act: 'join', agent: draft }), 'try-off'); await boss.control('save', { row: { id: 'none', tryMinutes: null }, ai: { tryMinutes: 5 } }); assert.equal(await lasts(), 5);
     assert.equal((await owner.ask('tryAgent', { act: 'show_item', args: { id: 'plan' }, agent: draft })).screen.id, 'plan');
     assert.equal((await owner.ask('tryAgent', { act: 'call_person', args: { reason: 'r', need: 'n' }, agent: draft })).wanted, true);
     assert.equal((await owner.desk.collection('calls').get()).size, calls); assert.equal((await owner.desk.get()).data().agent.business, agent.business);
-    const more = await Promise.allSettled(Array.from({ length: 30 }, () => owner.ask('tryAgent', { act: 'join', agent: draft }))); assert.ok(more.some(row => row.reason?.details?.reason === 'too-many'));
+    // Tests are counted for good. The same test may connect again and keeps its end; one that never got a voice is given back.
+    const kept = db.doc(`salesDesks/${owner.tenantId}/state/tests`), start = (test, again = false) => owner.ask('tryAgent', { act: 'join', agent: draft, test, again }), counted = async () => (await owner.ask('join', { name: 'owner' })).usage.ai;
+    await kept.delete(); await boss.control('save', { ai: { tryTimes: 2 } });
+    const one = await start('test-one-1'); assert.deepEqual(one.tests, { used: 1, most: 2 }); const back = await start('test-one-1', true); assert.deepEqual([back.endsAt, back.tests.used], [one.endsAt, 1], 'the same test');
+    google.down = true; await refused(start('test-two-2'), 'voice'); google.down = false; assert.equal((await counted()).tryUsed, 1, 'given back');
+    const both = await Promise.allSettled([start('test-two-2'), start('test-three')]); assert.deepEqual(both.map(row => row.reason?.details?.reason ?? 'ok').sort(), ['ok', 'try-used'], 'two at the same moment'); await refused(start('test-four', true), 'try-used');
+    await kept.set({ used: 2, running: { 'test-one-1': { until: Date.now() - 1000, lines: 1 } } }); await refused(start('test-one-1', true), 'try-used'); // Neither an old test nor another day brings one back.
+    const { tryTimes, tryUsed } = await counted(); assert.deepEqual([tryTimes, tryUsed], [2, 2]);
+    await boss.control('save', { row: { id: 'none', tryTimes: 3 } }); assert.deepEqual((await start('test-five')).tests, { used: 3, most: 3 }); await refused(start('test-six-6'), 'try-used'); for (let line = 0; line < 9; line += 1) await start('test-five', true); await refused(start('test-five', true), 'try-used');
   });
 
   const offer = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\n';
@@ -336,7 +349,7 @@ try {
     await sara.status('available'); await sara.ask('accept', { callId: one.callId }); assert.ok(openai.hungUp.includes(first)); await sara.ask('finish', { callId: one.callId }); await sara.status('offline'); assert.equal(openai.hungUp.filter(id => id === first).length, 1);
     const two = visitor(owner); await two.start(); await two.agent('join', { offer }); await two.set({ expiresAt: Timestamp.fromMillis(Date.now() - 1000) }); await owner.ask('tidy'); assert.ok(openai.hungUp.includes(openai.last().id)); assert.equal((await two.record()).status, 'ended');
     const three = visitor(owner); await three.start(); const joining = three.agent('join', { offer }); await three.set({ status: 'ended' }); const late = await joining; if (late.over) assert.ok(openai.hungUp.includes(openai.last().id)); else await three.ask('leave');
-    const try1 = await owner.ask('tryAgent', { act: 'join', agent }).catch(error => error.details.reason); assert.ok(try1 === 'too-many' || try1.voice === 'openai');
+    const try1 = await owner.ask('tryAgent', { act: 'join', agent, offer }).catch(error => error.details.reason); assert.equal(try1, 'try-used');
     openai.down = true; const four = visitor(owner); await four.start(); assert.ok(!(await refused(four.agent('join', { offer }), 'voice')).message.includes('OpenAI')); openai.down = false; await four.ask('leave');
     assert.equal((await boss.control('save', { ai: { voice: 'openai', key: '' } })).ai.on, false); fresh(); assert.equal((await visitor(owner).ask('open')).desk.agent, undefined);
     assert.equal((await boss.control('save', { ai: { voice: 'google' } })).ai.on, true); fresh();
@@ -346,7 +359,7 @@ try {
     google.down = true; const guest = visitor(owner); await guest.start(); const error = await refused(guest.agent('join'), 'voice'); assert.ok(!error.message.includes('Google')); google.down = false; await guest.ask('leave');
     assert.equal((await boss.control('save', { ai: { key: '' } })).ai.on, false);
     assert.equal((await visitor(owner).ask('open')).desk.agent, undefined); assert.equal((await owner.ask('join', { name: 'owner' })).usage.ai.stop, 'off');
-    await refused(owner.ask('tryAgent', { act: 'join', agent }), 'too-many');
+    await refused(owner.ask('tryAgent', { act: 'join', agent }), 'try-used');
   });
 } finally {
   await Promise.all(before.map(([path, data]) => (data ? db.doc(path).set(data) : db.doc(path).delete())));

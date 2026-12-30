@@ -256,3 +256,27 @@ test('createCheckout rejects Stripe when excluded by product allowedPaymentMetho
     e => e.code === 'failed-precondition'
   );
 });
+
+test('agency admin cannot test Stripe credentials for another agency sub-account', async () => {
+  const db = database({
+    'users/sub-a': { id: 'sub-a', role: 'USER', accountType: 'agency', billingOwnerId: 'admin-a', supportParentId: 'admin-a' },
+    'users/sub-b': { id: 'sub-b', role: 'USER', accountType: 'agency', billingOwnerId: 'admin-b', supportParentId: 'admin-b' },
+    'tenants/sub-a/integrations/paymentGateway_stripe': { credentials },
+    'tenants/sub-b/integrations/paymentGateway_stripe': { credentials },
+  });
+  const adminA = async () => ({ uid: 'admin-a', role: 'ADMIN', tenantId: 'workspace-admin-a' });
+
+  const ok = await stripeGatewayRequest(
+    { data: { operation: 'test', scope: 'user', tenantId: 'workspace-sub-a' } },
+    { actor: adminA, db, fetcher: stripeApi() }
+  );
+  assert.equal(ok.ok, true);
+
+  await assert.rejects(
+    stripeGatewayRequest(
+      { data: { operation: 'test', scope: 'user', tenantId: 'workspace-sub-b' } },
+      { actor: adminA, db, fetcher: stripeApi() }
+    ),
+    e => e.code === 'permission-denied'
+  );
+});

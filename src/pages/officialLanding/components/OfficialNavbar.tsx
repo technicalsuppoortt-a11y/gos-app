@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, ChevronDown, Menu, X } from 'lucide-react';
@@ -7,26 +7,48 @@ import type { RootState } from '../../../store';
 import { ThemeToggle } from '../../../components/ui/ThemeToggle';
 import { LanguageSwitcher } from '../../../components/ui/LanguageSwitcher';
 import type { OfficialLandingCopy, OfficialNavLink } from '../locales';
+import { prefersReducedMotion } from '../sections/commerceMotion';
 
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-export function OfficialNavbar({
+export const OfficialNavbar = memo(function OfficialNavbar({
   copy,
-  activeId,
   loginUrl,
   onStartNow,
 }: {
   copy: OfficialLandingCopy['nav'];
-  activeId: string;
   loginUrl: string;
   onStartNow: () => void;
 }) {
   const uiTheme = useSelector((state: RootState) => state.ui.theme);
+  const [activeId, setActiveId] = useState('marketing');
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement | null>(null);
+
+  const sectionIds = useMemo(
+    () => [
+      ...copy.links.map(l => l.id),
+      ...copy.extraLinks.map(l => l.id),
+    ],
+    [copy.links, copy.extraLinks],
+  );
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) setActiveId(entry.target.id);
+        });
+      },
+      { rootMargin: '-28% 0px -56% 0px' },
+    );
+    sectionIds.forEach(id => {
+      const node = document.getElementById(id);
+      if (node) observer.observe(node);
+    });
+    return () => observer.disconnect();
+  }, [sectionIds]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 10);
@@ -85,6 +107,8 @@ export function OfficialNavbar({
             alt="UpKlick"
             width={136}
             height={38}
+            decoding="async"
+            fetchPriority="high"
           />
         </a>
 
@@ -264,4 +288,4 @@ export function OfficialNavbar({
       </AnimatePresence>
     </header>
   );
-}
+});

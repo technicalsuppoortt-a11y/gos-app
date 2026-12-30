@@ -3,6 +3,7 @@
  *   salesDeskAdmins/platform            longest call, longest AI call and usual AI minutes, for everyone
  *   salesDeskAdmins/{admin uid}         most salespeople, minutes and AI minutes in each of that admin's accounts, set by the platform
  *   salesDesks/{tenantId}/state/limits  the same for one account, set by its admin
+ *                                       in all three: how long a test of the assistant may last, set by the platform
  *   communicationRates/sales_call       price of a minute, paid from the Communication Wallet
  *   communicationRates/sales_call_ai    price of a minute with the AI assistant
  * The server alone reads and writes these.
@@ -12,11 +13,14 @@ import { round4 } from './billing-engine.js';
 import { NO_ADMIN } from './platform-tools.js';
 import { aiFrom } from './sales-desk-ai-access.js';
 import { voiceState } from './sales-desk-voice.js';
+import { refuse } from './sales-desk-settings.js';
 
 export const LONGEST_CALL_MINUTES = 120;
 export const CALL_RATE = 'sales_call', AI_RATE = 'sales_call_ai';
 /** The AI voice costs the platform money for every minute, so an account nobody set a number for still has one. */
 export const AI_MINUTES = 100, LONGEST_AI_MINUTES = 10;
+/** Trying the assistant on its own page is paid by the platform too. How long one test may last, and how many an account may start in all, not in a day. */
+export const TRY_MINUTES = 5, TRY_TIMES = 30;
 export const monthOf = (now, zone) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit' }).format(new Date(now)).slice(0, 7);
 export const priceFrom = (data, key = CALL_RATE) => (data && data.active !== false && Number(data.customer_charge) > 0
   ? { key, provider_cost: Number(data.provider_cost) || 0, customer_charge: Number(data.customer_charge), currency: data.currency || 'EUR' } : null);
@@ -40,6 +44,8 @@ export async function limitsFor(db, tenantId, adminId, now, fresh = false) {
     /** Whether recordings may have a picture. They take far more room than sound. */ video: platform.video !== false,
     /** The AI is open for this account. */ ai: await aiFrom(db, { tenantId, adminId, own, above }),
     aiMinutes: least('aiMinutes') ?? platform.aiMinutes ?? AI_MINUTES, longestAi: platform.longestAi ?? LONGEST_AI_MINUTES,
+    // Only the platform sets these, so the number closest to the account counts, not the lowest.
+    tryMinutes: own.tryMinutes ?? above.tryMinutes ?? platform.tryMinutes ?? TRY_MINUTES, tryTimes: own.tryTimes ?? above.tryTimes ?? platform.tryTimes ?? TRY_TIMES,
   };
   kept.set(tenantId, { at: now, adminId, limits });
   return limits;
@@ -58,7 +64,27 @@ export async function usageOf(db, tenantId, desk, now) {
   const stop = limits.minutes !== null && used >= limits.minutes ? 'minutes' : limits.price && balance < limits.price.customer_charge ? 'wallet' : '';
   const aiUsed = Math.round((month.data()?.aiSeconds ?? 0) / 60);
   const aiStop = !limits.ai ? 'closed' : !voice.ready ? 'off' : aiUsed >= limits.aiMinutes ? 'minutes' : limits.aiPrice && balance < limits.aiPrice.customer_charge ? 'wallet' : '';
-  return { limits, used, balance, stop, ai: { used: aiUsed, minutes: limits.aiMinutes, price: limits.aiPrice?.customer_charge ?? 0, stop: aiStop, voice: voice.voice } };
+  return { limits, used, balance, stop, ai: { used: aiUsed, minutes: limits.aiMinutes, price: limits.aiPrice?.customer_charge ?? 0, stop: aiStop, voice: voice.voice, tryMinutes: limits.tryMinutes, tryTimes: limits.tryTimes } };
+}
+
+export const testsRef = (db, tenantId) => db.doc(`salesDesks/${tenantId}/state/tests`);
+/** A test may connect again when its line drops, but not without end. */
+const MOST_LINES = 10;
+/**
+ * Starts a test of the assistant, or lets a running one connect again. Every test counts once and for good. `undo` gives it back when the voice never answered.
+ */
+export async function countTest(db, tenantId, id, { tryMinutes, tryTimes }, now) {
+  const ref = testsRef(db, tenantId), key = typeof id === 'string' && /^[\w-]{8,60}$/.test(id) ? id : 'page';
+  const read = async tx => { const saved = (await tx.get(ref)).data() ?? {}; return { used: saved.used ?? 0, running: Object.fromEntries(Object.entries(saved.running ?? {}).filter(([, row]) => row.until > now)) }; };
+  const { until, used, first } = await db.runTransaction(async tx => {
+    const { used: before, running } = await read(tx), row = running[key];
+    if (row && row.lines >= MOST_LINES || !row && before >= tryTimes) throw refuse('resource-exhausted', 'try-used', 'All tests of this account are used.');
+    running[key] = row ? { ...row, lines: row.lines + 1 } : { until: now + tryMinutes * 60_000, lines: 1 };
+    tx.set(ref, { used: before + (row ? 0 : 1), running });
+    return { until: running[key].until, used: before + (row ? 0 : 1), first: !row };
+  });
+  const undo = () => (first ? db.runTransaction(async tx => { const { used: counted, running } = await read(tx); if (!running[key]) return; delete running[key]; tx.set(ref, { used: Math.max(0, counted - 1), running }); }) : undefined);
+  return { until, tests: { used, most: tryTimes }, undo };
 }
 
 /** Charges a finished call by the started minute: its time with a person and its time with the assistant. Time that never connected is free. */

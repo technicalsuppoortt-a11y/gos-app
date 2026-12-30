@@ -37,7 +37,11 @@ export class OpenAiLine implements VoiceLine {
   private readonly speaker: AudioContext | null;
   private readonly microphone: MediaStream | null;
 
-  constructor(events: VoiceLineEvents, speaker: AudioContext | null, microphone: MediaStream | null) {
+  /** Everything the assistant says also goes here, for the recording and for the lips of its picture. */
+  private readonly tap: AudioNode | null;
+
+  constructor(events: VoiceLineEvents, speaker: AudioContext | null, microphone: MediaStream | null, tap: AudioNode | null = null) {
+    this.tap = tap;
     this.events = events;
     this.speaker = speaker;
     this.microphone = microphone;
@@ -171,6 +175,7 @@ export class OpenAiLine implements VoiceLine {
       this.heard = this.speaker.createMediaStreamSource(stream);
       this.meter ??= Object.assign(this.speaker.createAnalyser(), { fftSize: 256 });
       this.heard.connect(this.meter);
+      if (this.tap) this.heard.connect(this.tap);
     }
     // Some phones do not let a page start sound by itself. The speaker was opened by the visitor's own press, so it may.
     this.player.play().catch((error: DOMException) => { if (error.name === 'NotAllowedError' && this.speaker) this.heard?.connect(this.speaker.destination); });

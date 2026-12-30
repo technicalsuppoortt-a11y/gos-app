@@ -81,7 +81,7 @@ createRoot(document.getElementById('root')).render(h(Provider, { store }, h(Brow
   });
   await step('one press calls, on the next page too, and the salesperson reads the answers first', async () => {
     await on(); const page = await site.open('/next'); await fill(page, 'Huda', '01112223334'); await page.waitForURL('**/thanks'); await page.getByRole('heading', { name: 'See you soon' }).waitFor();
-    const seller = await office.open('/dashboard/ai-sales-agent?as=sara'); await seller.getByRole('radio', { name: 'Available' }).click(); await site.shot(page, 'c2-after-form-next-en');
+    const seller = await office.open('/dashboard/ai-sales-agent?as=sara'); await seller.getByRole('radio', { name: 'Available', exact: true }).click(); await site.shot(page, 'c2-after-form-next-en');
     const talk = offer(page).getByRole('link', { name: 'Write to us' }), address = await talk.getAttribute('href'); assert.equal(/Huda|0111/.test(decodeURIComponent(address)), false, 'nothing personal in the address');
     await talk.click(); await seller.getByRole('heading', { name: 'Huda' }).waitFor(); assert.equal(/form=|join=/.test(page.url()), false, 'a reload does not call again');
     await seller.getByRole('button', { name: 'Answer with camera' }).click(); const room = seller.getByRole('dialog', { name: 'On a call with Huda' }); await room.getByText('What they wrote in “Spring offer”').waitFor(); await room.getByText('أريد متجرًا').waitFor();

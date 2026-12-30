@@ -22,7 +22,7 @@ try {
   const away = (page, hidden) => page.evaluate(value => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => value }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
   await step(`with a longest call of ${limit} minutes the reminder comes ${Math.round((limit - 5) * 60)} seconds after the answer, however long the visitor waited`, async () => {
     await platform.set({ longestCall: limit }, { merge: true });
-    rep = await open(`${dashboard}?as=omar`); await listen(rep); await rep.reload(); await rep.getByRole('radio', { name: 'Available' }).click();
+    rep = await open(`${dashboard}?as=omar`); await listen(rep); await rep.reload(); await rep.getByRole('radio', { name: 'Available', exact: true }).click();
     // This phone's own clock is 7 minutes ahead.
     visitor = await open('/live/not-there', { phone: true }); await listen(visitor); await visitor.addInitScript(() => { const real = Date.now.bind(Date); Date.now = () => real() + 7 * 60_000; });
     await visitor.goto(`${site.origin}/live/${(await desk.get()).data().slug}?lang=ar`); await visitor.getByRole('button', { name: /ابدأ مكالمة فيديو/ }).first().click();

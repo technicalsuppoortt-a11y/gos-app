@@ -16,6 +16,7 @@
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { validateTemplateGateway, templateGatewayWrites } from './template-orders.js';
 import { resolveAllowedPaymobOption } from './product-payment-methods.js';
+import { canAdminManageUserTarget, normalizePaymentRole } from './payment-scope.js';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { EXCHANGE_RATES, executeBilling } from './billing-engine.js';
 import { createBillingStore, stripUndefined, toHttpsError } from './billing-service.js';
@@ -35,7 +36,7 @@ const ORDER_INDEX = 'paymobOrderIndex';
 const ZERO_DECIMAL = new Set(['bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga', 'pyg', 'rwf', 'ugx', 'vnd', 'vuv', 'xaf', 'xof', 'xpf']);
 const THREE_DECIMAL = new Set(['bhd', 'jod', 'kwd', 'omr', 'tnd']);
 const SCOPES = new Set(['super_admin', 'admin', 'user']);
-const MANAGER_ROLES = { super_admin: ['SUPER_ADMIN', 'PLATFORM_ADMIN', 'PLATFORM_FINANCE'], admin: ['SUPER_ADMIN'], user: ['ADMIN', 'SUPER_ADMIN'] };
+const MANAGER_ROLES = { super_admin: ['SUPER_ADMIN', 'PLATFORM_ADMIN', 'PLATFORM_FINANCE'], admin: ['SUPER_ADMIN'], user: ['SUPER_ADMIN'] };
 
 const REGIONAL_HOSTS = {
   are: 'https://uae.paymob.com',
@@ -823,20 +824,20 @@ export async function fulfillPaymobSession(db, sessionId, tx, extra = {}) {
 }
 
 function normalizeUserRole(user) {
-  const raw = String(user?.role || '').trim().toUpperCase();
-  if (raw === 'OWNER') return 'USER';
-  if (raw) return raw;
-  return user?.uid ? 'USER' : '';
+  return normalizePaymentRole(user);
 }
 
-function canManageScope(user, owner) {
+async function canManageScope(db, user, owner) {
   const role = normalizeUserRole(user);
   if (MANAGER_ROLES[owner.scope].includes(role)) return true;
   const bareUserTenant = String(user.tenantId || '').replace(/^workspace-/, '');
   const own = [user.uid, user.tenantId, bareUserTenant].filter(Boolean);
   const bare = owner.ownerId.replace(/^workspace-/, '');
   if (owner.scope === 'admin') return role === 'ADMIN' && (own.includes(owner.ownerId) || own.includes(bare));
-  if (owner.scope === 'user') return role === 'USER' && (own.includes(owner.ownerId) || own.includes(bare));
+  if (owner.scope === 'user') {
+    if (role === 'USER') return own.includes(owner.ownerId) || own.includes(bare);
+    if (role === 'ADMIN') return canAdminManageUserTarget(db, user, owner.ownerId);
+  }
   return false;
 }
 
@@ -850,7 +851,7 @@ export async function paymobGatewayRequest(request, { actor, db, fetcher = fetch
   if (operation === 'test') {
     const user = await actor(request);
     const owner = paymobOwner(data.scope, data.tenantId || data.ownerId);
-    if (!canManageScope(user, owner)) {
+    if (!(await canManageScope(db, user, owner))) {
       throw new HttpsError('permission-denied', 'You do not have permission to test this Paymob account.');
     }
     const stored = (await readPaymobCredentials(db, owner)) ?? {};
@@ -981,6 +982,11 @@ export async function paymobGatewayRequest(request, { actor, db, fetcher = fetch
     const templateOrder = kind === 'template' ? await validateTemplateGateway(db, user, data, owner, 'paymob') : null;
     const productOrderId = kind === 'product' && typeof data.productOrderId === 'string' && /^[\w-]{1,150}$/.test(data.productOrderId) ? data.productOrderId : '';
     const productTenantId = kind === 'product' && typeof data.tenantId === 'string' && /^[\w-]{1,150}$/.test(data.tenantId) ? data.tenantId : '';
+    if (kind === 'product') {
+      if (owner.scope !== 'user' || !productOrderId || !productTenantId || productTenantId.replace(/^workspace-/, '') !== owner.ownerId.replace(/^workspace-/, '')) {
+        throw new HttpsError('permission-denied', 'Product payment owner mismatch.');
+      }
+    }
     const domainOrderId = kind === 'domain' && typeof data.domainOrderId === 'string' && /^[\w-]{1,150}$/.test(data.domainOrderId) ? data.domainOrderId : '';
     const customerEmail = String(data.customerEmail || user.email || '').trim().toLowerCase();
     const customerName = String(data.customerName || user.name || '').trim().slice(0, 150);

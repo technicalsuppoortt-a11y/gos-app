@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { AnimatePresence, LayoutGroup, motion, MotionConfig, useInView, useReducedMotion } from 'framer-motion';
+import { memo, useEffect, useId, useRef, useState } from 'react';
+import { AnimatePresence, LayoutGroup, motion, useInView, useReducedMotion } from 'framer-motion';
 import {
   CalendarDays, Check, ClipboardList, CreditCard, Ellipsis, Globe, House, Lock, MapPin,
   MousePointer2, Package, Repeat, ShieldCheck, ShoppingBag, ShoppingCart, Tag, UserRound, Users,
@@ -11,7 +11,7 @@ import parcel from '../assets/product-parcel.svg';
 import { PaymentBrandStrip } from '../components/BrandMarks';
 import type { OfficialLandingCopy } from '../locales';
 import { Editorial, TiltScene } from './CommerceShowcase';
-import { ease, spring, viewport } from './commerceMotion';
+import { ease, spring, useGuaranteedReveal } from './commerceMotion';
 
 type Copy = OfficialLandingCopy['payments'];
 type Group = Copy['paymentTabs'][number]['id'];
@@ -20,12 +20,13 @@ const sidebar = [House, ShoppingBag, CreditCard, ShoppingCart, Users, Repeat];
 const thumbnails = [consulting, course, ebook, parcel];
 const tabIcons = { global: Globe, mena: MapPin, personal: UserRound };
 
-function Laptop({ copy, onStartNow }: { copy: Copy; onStartNow: () => void }) {
+function Laptop({ copy, onStartNow, revealed }: { copy: Copy; onStartNow: () => void; revealed: boolean }) {
   const [modes, setModes] = useState([true, true]);
   const [detail, setDetail] = useState<number>();
   return (
     <motion.div className="pp-laptop" initial={{ opacity: 0, y: 24, scale: 0.96 }}
-      whileInView={{ opacity: 1, y: 0, scale: 1 }} viewport={viewport} transition={{ duration: 0.65, ease }}>
+      animate={revealed ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 24, scale: 0.96 }}
+      transition={{ duration: 0.6, ease }}>
       <div className="pp-screen">
         <div className="pp-admin">
           <aside>
@@ -100,8 +101,8 @@ function Laptop({ copy, onStartNow }: { copy: Copy; onStartNow: () => void }) {
   );
 }
 
-function PaymentOptions({ copy, active, select, running, rtl }: {
-  copy: Copy; active: Group; select: (group: Group) => void; running: boolean; rtl: boolean;
+function PaymentOptions({ copy, active, select, running, revealed, rtl }: {
+  copy: Copy; active: Group; select: (group: Group) => void; running: boolean; revealed: boolean; rtl: boolean;
 }) {
   const [connected, setConnected] = useState(false);
   const [hover, setHover] = useState(false);
@@ -112,9 +113,11 @@ function PaymentOptions({ copy, active, select, running, rtl }: {
     return () => window.clearTimeout(timer);
   }, [connected]);
 
+  const offsetX = rtl ? -24 : 24;
   return (
-    <motion.div className="pp-options" initial={{ opacity: 0, x: rtl ? -24 : 24 }}
-      whileInView={{ opacity: 1, x: 0 }} viewport={viewport} transition={{ delay: 0.23, duration: 0.56, ease }}>
+    <motion.div className="pp-options" initial={{ opacity: 0, x: offsetX }}
+      animate={revealed ? { opacity: 1, x: 0 } : { opacity: 0, x: offsetX }}
+      transition={{ delay: 0.18, duration: 0.52, ease }}>
       <motion.div className="pp-panel" animate={{ y: running ? [0, -5, 0] : 0 }}
         transition={running ? { duration: 6, repeat: Infinity, ease: 'easeInOut' } : { duration: 0 }}
         onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}
@@ -172,32 +175,31 @@ function PaymentOptions({ copy, active, select, running, rtl }: {
 
 type Props = { copy: Copy; onStartNow: () => void; onWatchDemo: () => void; rtl: boolean };
 
-export function ProductsPaymentsSection({ rtl, ...props }: Props) {
+export const ProductsPaymentsSection = memo(function ProductsPaymentsSection({ rtl, ...props }: Props) {
   const [active, setActive] = useState<Group>('mena');
   const { copy } = props;
   const group = useId();
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref);
+  const revealed = useGuaranteedReveal(ref);
   const reduced = useReducedMotion();
   return (
-    <MotionConfig reducedMotion="user">
-      <LayoutGroup id={group}>
-        <section className="olp-band" id="payments" aria-labelledby="olp-payments-title">
-          <div className="lp-container">
-            <div className="fb-layout">
-              <Editorial {...props} section="payments" icons={features} />
-              <div ref={ref}>
-                <TiltScene running={inView && !reduced} className="pp-scene">
-                  <Laptop copy={copy} onStartNow={props.onStartNow} />
-                  <PaymentOptions copy={copy} active={active} select={setActive} running={inView && !reduced} rtl={rtl} />
-                </TiltScene>
-              </div>
+    <LayoutGroup id={group}>
+      <section className="olp-band" id="payments" aria-labelledby="olp-payments-title">
+        <div className="lp-container">
+          <div className="fb-layout">
+            <Editorial {...props} section="payments" icons={features} />
+            <div ref={ref}>
+              <TiltScene running={inView && !reduced} className="pp-scene">
+                <Laptop copy={copy} onStartNow={props.onStartNow} revealed={revealed} />
+                <PaymentOptions copy={copy} active={active} select={setActive} running={inView && !reduced} revealed={revealed} rtl={rtl} />
+              </TiltScene>
             </div>
-            <PaymentBrandStrip active={active} globalTitle={copy.stripGlobalTitle} menaTitle={copy.stripMenaTitle}
-              personalTitle={copy.stripPersonalTitle} personalDesc={copy.stripPersonalDesc} />
           </div>
-        </section>
-      </LayoutGroup>
-    </MotionConfig>
+          <PaymentBrandStrip active={active} globalTitle={copy.stripGlobalTitle} menaTitle={copy.stripMenaTitle}
+            personalTitle={copy.stripPersonalTitle} personalDesc={copy.stripPersonalDesc} />
+        </div>
+      </section>
+    </LayoutGroup>
   );
-}
+});

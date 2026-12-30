@@ -99,7 +99,7 @@ export function RecordingView({ callId, line, canManage, onClose }: { callId: st
   useEffect(() => { if (line === undefined || started.current || !info?.lines[line]) return; started.current = true; goLine(info.lines[line]); }, [line, info, goLine]);
 
   const now = piece ? piece.at + at * 1000 : 0;
-  const current = useMemo(() => { const lines = info?.lines ?? []; let found = -1; lines.forEach((row, index) => { if (row.take === take && row.at - 350 <= now) found = index; }); return found; }, [info, take, now]);
+  const current = useMemo(() => { const lines = info ? [...info.before, ...info.lines] : []; let found = -1; lines.forEach((row, index) => { if (row.take === take && row.at - 350 <= now) found = index; }); return found; }, [info, take, now]);
   // Keeps the line that is spoken in view, but only while it plays, so nobody is pulled away from what they read.
   useEffect(() => { if (playing) text.current?.children[current]?.scrollIntoView({ block: 'nearest' }); }, [current, playing]);
 
@@ -114,7 +114,7 @@ export function RecordingView({ callId, line, canManage, onClose }: { callId: st
     onTimeUpdate: (event: SyntheticEvent<HTMLMediaElement>) => { if (!measuring.current) setAt(event.currentTarget.currentTime); },
     onEnded: () => { if (!measuring.current && take + 1 < pieces) go(take + 1, 0, true); }, onError: () => setError(t('This browser cannot play the recording. Try Chrome or Edge.', 'لا يستطيع هذا المتصفح تشغيل التسجيل. جرّب Chrome أو Edge.')),
   };
-  const rep = info?.repName || t('Salesperson', 'موظف المبيعات'), seconds = info?.takes.reduce((sum, row) => sum + row.seconds, 0) ?? 0;
+  const agent = info?.agentName || t('AI assistant', 'مساعد ذكي'), rep = info?.repName || (info?.takes.every(row => row.agent) ? agent : t('Salesperson', 'موظف المبيعات')), said = info ? [...info.before, ...(info.text === 'done' ? info.lines : [])] : [], seconds = info?.takes.reduce((sum, row) => sum + row.seconds, 0) ?? 0;
 
   return createPortal(
     <div className="sac-page sdk-layer" dir={ar ? 'rtl' : 'ltr'} lang={language}>
@@ -125,7 +125,7 @@ export function RecordingView({ callId, line, canManage, onClose }: { callId: st
           {!info && !error && <p className="sdk-loading" role="status"><Loader2 size={22} className="sac-spin" />{t('Loading', 'جارٍ التحميل')}</p>}
           {info && <>
             <header><h2>{t('{rep} with {name}', '{rep} مع {name}', { rep, name: info.name || t('New visitor', 'زائر جديد') })}</h2><small>{[when(info.startedAt, language), clock(seconds)].join(' · ')}</small></header>
-            {pieces > 1 && <div className="sdk-pieces" role="group" aria-label={t('Parts of the recording', 'أجزاء التسجيل')}>{info.takes.map((row, index) => <button key={index} type="button" aria-pressed={index === take} disabled={!row.parts} onClick={() => go(index, 0, playing)}>{t('Part {at}', 'الجزء {at}', { at: index + 1 })}</button>)}</div>}
+            {pieces > 1 && <div className="sdk-pieces" role="group" aria-label={t('Parts of the recording', 'أجزاء التسجيل')}>{info.takes.map((row, index) => <button key={index} type="button" aria-pressed={index === take} disabled={!row.parts} onClick={() => go(index, 0, playing)}>{t('Part {at}', 'الجزء {at}', { at: index + 1 })} · <bdi>{row.agent ? agent : rep}</bdi></button>)}</div>}
             {film && <div className="sdk-playback" data-ready={ready}>{source && <video key={source} {...media} playsInline onClick={toggle} />}{!ready && <p role="status"><Loader2 size={22} className="sac-spin" />{t('Loading', 'جارٍ التحميل')} <bdi dir="ltr">{Math.round(there * 100)}%</bdi></p>}</div>}
             <div className="sdk-player" data-film={film}>
               <button type="button" className="sdk-play" disabled={!ready} aria-label={playing ? t('Pause', 'إيقاف مؤقت') : t('Play', 'تشغيل')} onClick={toggle}>{!ready ? <Loader2 size={20} className="sac-spin" /> : playing ? <Pause size={20} /> : <Play size={20} />}</button>
@@ -139,16 +139,16 @@ export function RecordingView({ callId, line, canManage, onClose }: { callId: st
             {writing && <p className="sdk-info" role="status"><Loader2 size={16} className="sac-spin" /> {t('The text is being written. This can take a few minutes.', 'تتم كتابة النص الآن. قد يستغرق ذلك بضع دقائق.')}</p>}
             {info.text === 'empty' && <p className="sdk-info">{t('Nobody could be understood on this recording.', 'لم يكن الكلام واضحًا في هذا التسجيل.')}</p>}
             {(info.text === 'failed' || info.canText) && !writing && <p className="sdk-info">{t('The text could not be written.', 'تعذرت كتابة النص.')} {info.canText && <button type="button" className="sdk-text" disabled={busy === 'text'} onClick={() => void act('text')}><RefreshCw size={15} />{t('Try again', 'حاول مرة أخرى')}</button>}</p>}
-            {info.text === 'done' && <>
-              <section className="sdk-summary">
+            {info.text === 'done' && <section className="sdk-summary">
                 <h3>{t('Summary by AI', 'ملخص بالذكاء الاصطناعي')}</h3>
                 <p dir="auto">{info.summary}</p>
                 {info.next && <p dir="auto"><b>{t('Next step:', 'الخطوة التالية:')}</b> {info.next}</p>}
                 {info.objections.length > 0 && <div className="sdk-doubts"><b>{t('Doubts they had', 'اعتراضات العميل')}</b>{info.objections.map(row => <button key={row.line} type="button" onClick={() => goLine(info.lines[row.line])}><Play size={13} /><bdi>{row.about}</bdi></button>)}</div>}
-              </section>
+              </section>}
+            {said.length > 0 && <>
               <h3>{t('What was said', 'ما قيل في المكالمة')}</h3>
               <p className="sdk-hint">{t('Press a line to hear it. A machine wrote this, so check prices and names with the sound.', 'اضغط على أي سطر لتسمعه. النص مكتوب آليًا، لذلك تأكد من الأسعار والأسماء بالصوت.')}</p>
-              <ol className="sdk-lines" ref={text}>{info.lines.map((row, index) => <li key={index} data-who={row.who}><button type="button" aria-current={index === current ? 'true' : undefined} onClick={() => goLine(row)}><small><bdi>{row.who === 'us' ? rep : t('Customer', 'العميل')}</bdi> <span dir="ltr">{clock(row.at / 1000)}</span></small><span dir="auto">{row.text}</span></button></li>)}</ol>
+              <ol className="sdk-lines" ref={text}>{said.map((row, index) => <li key={index} data-who={row.who}><button type="button" aria-current={index === current ? 'true' : undefined} onClick={() => goLine(row)}><small><bdi>{row.who === 'us' ? info.takes[row.take]?.agent ? agent : rep : t('Customer', 'العميل')}</bdi> <span dir="ltr">{clock(row.at / 1000)}</span></small><span dir="auto">{row.text}</span></button></li>)}</ol>
             </>}
 
             <footer>

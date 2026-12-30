@@ -65,7 +65,7 @@ try {
 
   site = await startDashboard('sales-follow-up-test', { people: { sara, omar }, owner: sara }); const { open, shot } = site;
   await step('after a call: Save and write an email, read, change, Send; a new call still rings over it', async () => {
-    mails.length = 0; openai.writes = { ...draft, body: `${draft.body}\n\nYou save 20%.` }; const page = await open('/dashboard/ai-sales-agent?as=omar'); await page.getByRole('radio', { name: 'Available' }).click();
+    mails.length = 0; openai.writes = { ...draft, body: `${draft.body}\n\nYou save 20%.` }; const page = await open('/dashboard/ai-sales-agent?as=omar'); await page.getByRole('radio', { name: 'Available', exact: true }).click();
     const link = `/live/${(await desk.get()).data().slug}?lang=en`, visitor = await open(link); await visitor.getByRole('button', { name: 'Start a video call' }).click(); await page.getByRole('button', { name: 'Answer with camera' }).click(); const room = page.getByRole('dialog', { name: /On a call with/ }); await room.waitFor();
     const [doc] = (await desk.collection('calls').orderBy('createdAt', 'desc').limit(1).get()).docs; await doc.ref.update({ visitor: { ...doc.data().visitor, name: 'Mona Adel', email: 'mona@example.com' } }); await omar.ask('finish', { callId: doc.id });
     await page.getByRole('radio', { name: /Follow/ }).click(); await page.getByRole('button', { name: 'Save and write an email' }).click(); await page.getByRole('heading', { name: 'Email after the call' }).waitFor(); await page.getByLabel('Subject').waitFor();

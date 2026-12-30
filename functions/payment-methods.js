@@ -2,6 +2,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { gatewayFields, gatewaySummary } from './payment-gateway-model.js';
 import { validateGatewayConfiguration } from './payment-gateway-validation.js';
 import { normalizeBankTransferDetails } from './bank-transfer-details.js';
+import { canAdminManageUserTarget, normalizePaymentRole } from './payment-scope.js';
 const providers = new Map([['vodafone','manual'],['instapay','manual'],['etisalat','manual'],['orange','manual'],['bank','manual'],['stc','manual'],['paddle','gateway'],['paymob','gateway'],['stripe','gateway'],['paypal','gateway'],['paytabs','gateway'],['fawry','gateway'],['kashier','gateway']]);
 export function validatePaymentMethods(methods, previous = []) {
   if (!Array.isArray(methods) || methods.length > providers.size) throw new HttpsError('invalid-argument', 'Invalid payment methods.');
@@ -19,12 +20,9 @@ export function validatePaymentMethods(methods, previous = []) {
   });
 }
 function normalizeActorRole(user) {
-  const raw = String(user?.role || '').trim().toUpperCase();
-  if (raw === 'OWNER') return 'USER';
-  if (raw) return raw;
-  return user?.uid ? 'USER' : '';
+  return normalizePaymentRole(user);
 }
-function resolvePaymentScope(requestData, user) {
+async function resolvePaymentScope(requestData, user, db, reader) {
   const role = normalizeActorRole(user);
   const rawScope = requestData?.scope;
   if (rawScope === undefined) {
@@ -80,7 +78,9 @@ function resolvePaymentScope(requestData, user) {
       gatewayKey: provider => `paymentGatewayConfigurations/admin_${gwOwner}_${provider}`,
     };
   }
-  const canManage = ['ADMIN', 'SUPER_ADMIN'].includes(role) || (role === 'USER' && isOwnTarget);
+  const canManage = role === 'SUPER_ADMIN'
+    || (role === 'USER' && isOwnTarget)
+    || (role === 'ADMIN' && (isOwnTarget || await canAdminManageUserTarget(db, user, targetId, reader)));
   const altId = role === 'USER' && user.uid && user.tenantId && user.uid !== user.tenantId ? (targetId === user.uid ? user.tenantId : user.uid) : '';
   const gwOwner = role === 'USER' ? (user.uid || bareTarget || targetId) : targetId;
   return {
@@ -100,14 +100,23 @@ export async function configurePaymentMethodsRequest(request, { actor, db }) {
   const user = await actor(request);
   const operation = request.data?.operation ?? 'save';
   if (!['get', 'save', 'getGateway', 'saveGateway'].includes(operation)) throw new HttpsError('invalid-argument', 'Invalid payment configuration request.');
-  const { scope, targetId, canManage, refPath, mirrorPaths, gatewayKey } = resolvePaymentScope(request.data, user);
-  if (operation !== 'get' && !canManage) throw new HttpsError('permission-denied', 'You do not have permission to configure these payment methods.');
+  const preScope = await resolvePaymentScope(
+    request.data,
+    user,
+    db,
+    ref => (ref && typeof ref.get === 'function' ? ref.get() : null)
+  );
+  const needsTxLookup = preScope.scope === 'user' && normalizeActorRole(user) === 'ADMIN' && !preScope.canManage && typeof db?.doc === 'function' && typeof db.doc(`users/${preScope.targetId}`)?.get !== 'function';
+  if (operation !== 'get' && !preScope.canManage && !needsTxLookup) throw new HttpsError('permission-denied', 'You do not have permission to configure these payment methods.');
+  const { scope, targetId, refPath, mirrorPaths, gatewayKey } = preScope;
   const gatewayOperation = operation === 'getGateway' || operation === 'saveGateway';
   const provider = request.data?.provider;
   if (gatewayOperation && !Object.hasOwn(gatewayFields, provider)) throw new HttpsError('invalid-argument', 'Invalid payment gateway.');
   const ref = db.doc(refPath);
   const mirrorRefs = mirrorPaths.map(path => db.doc(path));
   return db.runTransaction(async tx => {
+    const { canManage } = await resolvePaymentScope(request.data, user, db, r => tx.get(r));
+    if (operation !== 'get' && !canManage) throw new HttpsError('permission-denied', 'You do not have permission to configure these payment methods.');
     const snapshot = await tx.get(ref);
     const previous = snapshot.data() ?? {};
     if (operation === 'get') return { methods: previous.methods ?? [], revision: previous.revision ?? 0, canManage, ...(scope ? { scope, tenantId: targetId } : {}) };

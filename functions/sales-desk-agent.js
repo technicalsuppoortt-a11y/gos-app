@@ -2,7 +2,7 @@
  * The AI salesperson: what it is told, what it may do on a call, and how it finds an answer in the account's own texts.
  * Nothing here reads or writes data or talks to the voice. The server passes in the desk and the call, and saves what this returns.
  */
-import { finishedAgent, isFinished, refuse, text } from './sales-desk-text.js';
+import { finishedAgent, isFinished, refuse, text, webAddress } from './sales-desk-text.js';
 
 /** The voices to choose from, with Google's names, and how each one speaks about itself. Arabic, Dutch and German change words with it. */
 export const VOICES = { Kore: 'woman', Aoede: 'woman', Leda: 'woman', Sulafat: 'woman', Puck: 'man', Charon: 'man', Orus: 'man', Achird: 'man' };
@@ -27,8 +27,24 @@ export const agentDefaults = Object.freeze({
   // For an account that sells the platform itself: the assistant then knows all of it (sales-desk-knowledge.js).
   platform: false,
   handoff: { ask: true, unsure: true, above: 0 },
+  // How it looks during a call. Off: a circle with its first letter.
+  face: { on: false, kind: '3d', id: '', url: '' },
 });
-export const agentFrom = data => ({ ...agentDefaults, ...data, handoff: { ...agentDefaults.handoff, ...data?.handoff } });
+export const agentFrom = data => ({ ...agentDefaults, ...data, handoff: { ...agentDefaults.handoff, ...data?.handoff }, face: { ...agentDefaults.face, ...data?.face } });
+
+const FACES = ['3d', 'made', 'photo'], PARTS = ['base', 'open', 'round', 'wide', 'blink'];
+/** The realistic people that come with the website, src/pages/ai-sales-agent/realPeople.ts. */
+const PEOPLE = ['salma'];
+/** A free 3D person by name, a realistic person by name or in five pictures, or a picture of the account's own. */
+function cleanFace(face) {
+  const wrong = () => refuse('invalid-argument', 'face', 'Choose how the AI assistant looks.');
+  if (typeof face?.on !== 'boolean' || !FACES.includes(face.kind) || typeof face.id !== 'string' || !/^[a-z0-9-]{0,40}$/i.test(face.id)) throw wrong();
+  const url = webAddress(face.url, 'face'), parts = face.parts ? Object.fromEntries(PARTS.map(part => [part, webAddress(face.parts[part], 'face')])) : null;
+  if (face.on && !(face.kind === '3d' ? face.id : face.kind === 'photo' ? url : PEOPLE.includes(face.id) || parts && PARTS.every(part => parts[part]))) throw wrong();
+  return { on: face.on, kind: face.kind, id: face.id, url, ...(parts && Object.values(parts).every(Boolean) ? { parts } : {}) };
+}
+/** What the visitor's page needs to draw it. */
+export const shownFace = ({ on, kind, id, url, parts }) => (on ? { face: { kind, ...(kind === '3d' ? { id } : kind === 'photo' ? { url } : { id, ...(parts ? { parts } : {}) }) } } : {});
 
 /** The ready texts the page started from, with the account's own details, so that a new price goes into every text at once. The assistant itself never reads this. */
 function cleanReady({ kind, language, values }) {
@@ -49,7 +65,7 @@ export function cleanAgent(input) {
     business: text(row.business, 4000, 'business'), policies: text(row.policies, 2000, 'policies'), opening: text(row.opening, 300, 'opening'), rules: text(row.rules, 2000, 'rules'),
     questions: row.questions.map(item => ({ q: text(item?.q, 300, 'questions'), a: text(item?.a, 1000, 'questions') })).filter(item => item.q && item.a),
     platform: row.platform, ...(row.ready === undefined ? {} : { ready: row.ready === null ? null : cleanReady(row.ready) }),
-    handoff: { ask: row.handoff.ask, unsure: row.handoff.unsure, above: row.handoff.above },
+    handoff: { ask: row.handoff.ask, unsure: row.handoff.unsure, above: row.handoff.above }, face: cleanFace(row.face),
   };
   // An assistant that knows nothing about the business would have to guess, so it cannot be switched on.
   if (saved.on && !saved.name) throw wrong('agentName', 'Give the AI assistant a name.');
@@ -108,7 +124,7 @@ export function shownItem(desk, deskId, item) {
   };
 }
 export const bookingSlug = desk => desk.fallbacks.find(row => row.kind === 'booking')?.slug ?? '';
-const CALENDAR = { ar: ['اختر موعدًا', 'افتح التقويم'], en: ['Pick a time', 'Open the calendar'], nl: ['Kies een tijd', 'Agenda openen'], de: ['Termin auswählen', 'Kalender öffnen'] };
+const CALENDAR = { ar: 'اختر موعدًا', en: 'Pick a time', nl: 'Kies een tijd', de: 'Termin auswählen' };
 /** Only what the team approved for it, and finished. An agreement needs a person: the assistant neither sees nor sends one. */
 const showable = desk => desk.items.filter(item => item.kind !== 'agreement' && item.ai !== false && isFinished(item));
 const lineText = (item, line) => [line.label, line.value].filter(Boolean).join(item.look === 'compare' ? ' → ' : ': ');
@@ -191,7 +207,7 @@ export function toolsFor(desk) {
   return [
     showable(desk).length > 0 && tool('show_item', 'Puts one item of the sales folder on the visitor\'s screen: a picture, a file, a video, or an offer with its price and pay button.', { id: words('The id of the item, exactly as written in the sales folder') }, ['id']),
     showable(desk).length > 0 && tool('hide_item', 'Clears the visitor\'s screen.'),
-    bookingSlug(desk) && tool('show_booking', 'Puts a button on the visitor\'s screen that opens the calendar, so they choose a time themselves.'),
+    bookingSlug(desk) && tool('show_booking', 'Puts the booking calendar on the visitor\'s screen, inside this call, so they choose a time and book it themselves while you talk.'),
     tool('save_customer', 'Saves the visitor\'s details after they said them. Repeat a phone number back to them before you save it.', { name: words('Their name'), phone: words('Their phone number, digits only, with the country code if they said it'), email: words('Their email address') }),
     tool('update_notes', 'Saves what you have learned. Send only what is new or changed.', { ...NOTES, interest: words('How interested they are', { enum: INTERESTS }) }, [], true),
     tool('look_up', 'Searches everything the business has written: its guides, its files and its answers. Use it whenever the answer is not in your instructions.', { question: words('The question, with its important words in Arabic and in English') }, ['question']),
@@ -230,9 +246,9 @@ export function actAs(desk, deskId, call, act, input, { texts = [], people = fal
   }
   if (act === 'hide_item') return { reply: { ok: true }, screen: {} };
   if (act === 'show_booking') {
-    const slug = bookingSlug(desk), [title, button] = CALENDAR[inApp(call.visitor?.language || desk.language)] ?? CALENDAR.en;
+    const slug = bookingSlug(desk), title = CALENDAR[inApp(call.visitor?.language || desk.language)] ?? CALENDAR.en;
     if (!slug) return { reply: { ok: false, problem: 'There is no calendar. Offer a call back instead.' } };
-    return { reply: { ok: true, on_screen: 'A button that opens the calendar. They choose the time themselves.' }, screen: { kind: 'link', title, url: `/book/${encodeURIComponent(slug)}`, button }, shown: { what: 'sent', title } };
+    return { reply: { ok: true, on_screen: 'The calendar itself. They choose the time and fill in the form right there, while you stay on the call. The page tells you when it is booked.' }, screen: { kind: 'booking', title, slug, visitor: { name: call.visitor?.name ?? '', phone: call.visitor?.phone ?? '', email: call.visitor?.email ?? '' } }, shown: { what: 'sent', title } };
   }
   if (act === 'save_customer') {
     const { badPhone, badEmail, ...given } = detailsFrom(args), visitor = Object.fromEntries(Object.entries(given).filter(([, value]) => value));
@@ -257,10 +273,10 @@ export function actAs(desk, deskId, call, act, input, { texts = [], people = fal
   return { reply: { ok: false, problem: 'This is not something you can do.' } };
 }
 
-/** What was said, as the visitor's own browser heard it. */
+/** What was said, as the visitor's own browser heard it. `ago`: how long before now, in milliseconds, so a recording can find the place. */
 export function cleanTalk(rows, at) {
   if (!Array.isArray(rows)) return [];
-  return rows.slice(0, 40).map(row => ({ from: row?.from === 'agent' ? 'agent' : 'guest', text: short(row?.text, 1500), at })).filter(row => row.text);
+  return rows.slice(0, 40).map(row => ({ from: row?.from === 'agent' ? 'agent' : 'guest', text: short(row?.text, 1500), at: at - (Number.isInteger(row?.ago) && row.ago > 0 ? Math.min(row.ago, 300_000) : 0) })).filter(row => row.text);
 }
 export const addTalk = (talk, lines) => [...(talk ?? []), ...lines].slice(-MOST_LINES);
 

@@ -151,3 +151,38 @@ test('scoped payment methods isolate super_admin, admin and user hierarchy level
   assert.equal(db.documents.get('tenants/workspace-user-1/paymentMethods/config').methods[0].account, '01200000002');
   assert.equal(db.documents.get('tenants/admin-1/paymentMethods/config').methods[0].account, '01000000001');
 });
+
+test('agency admin cannot manage another agency sub-account payment methods or gateways', async () => {
+  const db = gatewayDatabase();
+  db.documents.set('users/sub-a', { id: 'sub-a', role: 'USER', accountType: 'agency', billingOwnerId: 'admin-a', supportParentId: 'admin-a' });
+  db.documents.set('users/sub-b', { id: 'sub-b', role: 'USER', accountType: 'agency', billingOwnerId: 'admin-b', supportParentId: 'admin-b' });
+  const adminA = async () => ({ uid: 'admin-a', role: 'ADMIN', tenantId: 'workspace-admin-a' });
+
+  // Admin A CAN manage own sub-account sub-a
+  const savedA = await configurePaymentMethodsRequest(
+    { data: { scope: 'user', targetId: 'workspace-sub-a', methods: [method] } },
+    { actor: adminA, db }
+  );
+  assert.equal(savedA.canManage, true);
+
+  // Admin A CANNOT save or read private gateway config for sub-b belonging to Admin B
+  await assert.rejects(
+    configurePaymentMethodsRequest(
+      { data: { scope: 'user', targetId: 'workspace-sub-b', methods: [method] } },
+      { actor: adminA, db }
+    ),
+    e => e.code === 'permission-denied'
+  );
+  await assert.rejects(
+    configurePaymentMethodsRequest(
+      { data: { operation: 'getGateway', scope: 'user', targetId: 'workspace-sub-b', provider: 'stripe' } },
+      { actor: adminA, db }
+    ),
+    e => e.code === 'permission-denied'
+  );
+  const readB = await configurePaymentMethodsRequest(
+    { data: { operation: 'get', scope: 'user', targetId: 'workspace-sub-b' } },
+    { actor: adminA, db }
+  );
+  assert.equal(readB.canManage, false);
+});

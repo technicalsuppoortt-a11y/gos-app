@@ -1,0 +1,394 @@
+/* Administration only. Public applications and the partner portal share affiliate.css. */
+.sa-aff-wrap.aff-management {
+  --aff-ink: #6431c9;
+  --aff-wash: #f3efff;
+  --aff-line: #e6e9f2;
+  --aff-panel-shadow: 0 3px 10px -6px rgb(30 41 75 / 12%);
+  container: management / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: 1460px;
+  margin-inline: auto;
+  min-width: 0;
+  color: var(--aff-text);
+}
+
+.dark .sa-aff-wrap.aff-management {
+  --aff-ink: #c4b5fd;
+  --aff-wash: #292445;
+  --aff-line: var(--aff-border);
+}
+
+.aff-management-head,
+.aff-management-links,
+.aff-management-kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.aff-management-head {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding-block: 4px;
+}
+
+.aff-management-head > :first-child { flex: 1 1 440px; }
+
+.aff-management-kicker {
+  gap: 7px;
+  color: var(--aff-ink);
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: .095em;
+}
+
+.aff-management-head h1 {
+  margin: 6px 0;
+  font-size: clamp(22px, 2.2cqi, 27px);
+  font-weight: 780;
+  line-height: 1.22;
+  letter-spacing: -.035em;
+  color: var(--aff-text);
+}
+
+.aff-management-head p {
+  margin: 0;
+  color: var(--aff-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.aff-management-links { flex-wrap: wrap; }
+.aff-management .aff-management-links > *,
+.aff-management .aff-subpanel-head .aff-primary-btn {
+  box-shadow: 0 2px 4px rgb(37 27 86 / 8%);
+  border-radius: 10px;
+}
+
+/* Underlined navigation leaves the primary fill for actions. */
+.aff-management .aff-tabs-shell {
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--aff-border-strong);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.aff-management .aff-tabs-bar {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.sa-aff-wrap.aff-management .aff-tabs-bar button.aff-tab-btn {
+  padding: 10px 8px 13px;
+  gap: 8px;
+  min-height: 46px;
+  border-radius: 9px 9px 0 0;
+  white-space: normal;
+  line-height: 1.35;
+  box-shadow: none;
+  border: 0;
+}
+
+.sa-aff-wrap.aff-management .aff-tabs-bar button.aff-tab-btn.is-active,
+.sa-aff-wrap.aff-management .aff-tabs-bar button.aff-tab-btn.is-active:hover {
+  color: var(--aff-ink) !important;
+  background: transparent !important;
+  box-shadow: none;
+}
+
+.sa-aff-wrap.aff-management .aff-tabs-bar button.aff-tab-btn.is-active > :is(span, svg) {
+  color: inherit !important;
+}
+
+.aff-management .aff-tab-indicator {
+  inset: auto 4px 0;
+  height: 3px;
+  background: var(--aff-accent);
+  box-shadow: none;
+}
+
+.aff-management .aff-tab-btn.is-active .aff-tab-count {
+  background: var(--aff-accent-soft);
+}
+
+.aff-management .aff-tab-btn:focus-visible { outline-offset: -3px; }
+.aff-management .aff-tab-btn svg { flex-shrink: 0; }
+
+/* Filters and results form one panel. */
+.aff-management-list { min-width: 0; }
+.aff-management-list > .aff-card { margin-top: 18px; }
+.aff-management .aff-dir-toolbar {
+  background: var(--aff-surface);
+  padding: 14px 16px;
+  border: 1px solid var(--aff-border);
+  border-radius: 15px 15px 0 0;
+  border-bottom: 0;
+  gap: 12px;
+}
+.aff-management .aff-dir-pills { gap: 4px; }
+
+.sa-aff-wrap.aff-management .aff-dir-pills button.aff-filter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--aff-text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.sa-aff-wrap.aff-management .aff-dir-pills .aff-filter:hover { background: var(--aff-surface-alt); }
+.sa-aff-wrap.aff-management .aff-dir-pills .aff-filter[aria-pressed="true"] {
+  background: var(--aff-wash);
+  border-color: var(--aff-accent-border);
+  color: var(--aff-ink);
+}
+
+.aff-filter-count {
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: var(--aff-surface-sunken);
+}
+
+.aff-filter[aria-pressed="true"] .aff-filter-count {
+  background: var(--aff-accent);
+  color: white;
+}
+
+.aff-management .aff-dir-controls {
+  flex: 1 1 450px;
+  gap: 8px;
+}
+.aff-management .aff-dir-controls .aff-input-wrap {
+  flex: 1 1 200px;
+  max-width: 360px;
+  min-width: 0;
+}
+.aff-management-sort { min-width: 195px; }
+.aff-management .aff-table-wrap--exec {
+  border-radius: 0 0 15px 15px;
+  box-shadow: var(--aff-panel-shadow);
+}
+
+/* Use the same center line for each heading, its values and its controls. */
+.aff-management :is(.aff-table--exec, .aff-table) :is(th, td:not([colspan])) {
+  text-align: center;
+  padding-inline: 8px;
+  vertical-align: middle;
+}
+
+.aff-management :is(.aff-table--exec, .aff-table) th {
+  position: relative;
+  padding-block: 13px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: var(--aff-surface-alt);
+  color: var(--aff-text-secondary);
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.aff-management th + th::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 30%;
+  height: 40%;
+  width: 1px;
+  background: var(--aff-border);
+}
+
+.aff-management .aff-table--exec .aff-row-main td {
+  padding-block: 16px;
+  border-bottom-color: var(--aff-line);
+}
+
+.aff-management .aff-table--exec .aff-cell-stack {
+  align-items: center;
+  gap: 5px;
+  line-height: 1.35;
+}
+
+.aff-management .aff-partner-exec,
+.aff-management .aff-exec-actions {
+  justify-content: center;
+  gap: 7px;
+}
+
+.aff-management .aff-partner-exec { max-width: 266px; margin-inline: auto; }
+.aff-management .aff-partner-click { gap: 7px; }
+.sa-aff-wrap.aff-management .aff-partner-exec button.aff-expand-btn {
+  order: 1;
+  width: 36px;
+  height: 36px;
+}
+.aff-management .aff-row-main .aff-partner-copy { gap: 4px; text-align: center; }
+.aff-management .aff-row-main .aff-niche-pill { align-self: center; }
+.aff-management .aff-table--exec .aff-cell-sub {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  font-size: 11.5px;
+}
+.aff-management .aff-table--exec .aff-pending-value { color: #a75005; font-weight: 600; }
+.dark .aff-management .aff-table--exec .aff-pending-value { color: #fbbf24; }
+.aff-management .aff-row-main .aff-money-primary { font-size: 14px; }
+.aff-management .aff-row-main .aff-money-gross { white-space: normal; }
+.aff-management .aff-payout-history { min-width: 0; table-layout: fixed; overflow-wrap: anywhere; }
+.aff-management .aff-code-chip--compact { font-variant-numeric: tabular-nums; }
+.aff-management .aff-ledger-maturity { margin-inline: auto; }
+.aff-management .aff-table--exec .aff-exec-actions > * { flex-shrink: 0; }
+.aff-management .aff-table--exec .aff-row-main.is-expanded td { background: var(--aff-wash); }
+
+/* Use the whole expanded row even when there is just one referral. */
+.aff-management .aff-subpanel {
+  border-inline-start-color: var(--aff-accent);
+  padding: 14px 18px 18px;
+  background: var(--aff-surface-alt);
+  text-align: start;
+}
+.aff-management .aff-subpanel .aff-ref-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.aff-management .aff-subpanel .aff-ref-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 22px;
+  align-items: center;
+  padding: 14px 18px;
+  border-radius: 11px;
+}
+.aff-management .aff-subpanel .aff-ref-card-top { align-items: center; }
+.aff-management .aff-subpanel .aff-ref-card-plan {
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  text-align: center;
+  border-inline: 1px solid var(--aff-line);
+  padding-inline: 12px;
+}
+.aff-management .aff-subpanel .aff-ref-maturity { border-top: 0; padding: 0; }
+
+@container management (max-width: 1040px) {
+  .aff-management .aff-dir-controls { flex-basis: 100%; }
+  .aff-management .aff-dir-controls .aff-input-wrap { max-width: none; }
+  .aff-management .aff-dir-pills { justify-content: center; width: 100%; }
+}
+
+@container management (max-width: 920px) {
+  .aff-management .aff-tabs-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .aff-management .aff-table-wrap--exec { overflow: visible; }
+  .aff-management .aff-table--exec,
+  .aff-management .aff-table--exec tbody,
+  .aff-management .aff-payout-history,
+  .aff-management .aff-payout-history tbody,
+  .aff-management .aff-table--exec tr:not(.aff-row-main),
+  .aff-management .aff-table--exec td[colspan] {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .aff-management .aff-table--exec colgroup { display: none; }
+  .aff-management :is(.aff-table--exec, .aff-payout-history) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .aff-management .aff-row-main,
+  .aff-management .aff-payout-history tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 8px 10px;
+    gap: 4px;
+  }
+  .aff-management .aff-row-main + .aff-row-main,
+  .aff-management .aff-payout-history tr + tr { border-top: 1px solid var(--aff-border); }
+  .aff-management .aff-table--exec .aff-row-main td,
+  .aff-management .aff-payout-history tbody td {
+    min-width: 0;
+    padding: 10px 4px;
+    border: 0;
+    border-radius: 8px;
+  }
+  .aff-management td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--aff-muted);
+    overflow-wrap: anywhere;
+  }
+  .aff-management .aff-row-main td:first-child {
+    grid-column: 1 / -1;
+    background: var(--aff-surface-alt);
+  }
+  .aff-management .aff-payout-history td:nth-child(2) { grid-column: span 2; }
+  .aff-management .aff-row-main.is-expanded { background: var(--aff-wash); }
+  .aff-management .aff-row-detail td { padding: 0; }
+  .aff-management .aff-subpanel .aff-ref-card { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .aff-management .aff-subpanel .aff-ref-card-plan {
+    flex-direction: row;
+    justify-content: space-between;
+    border-inline: 0;
+    padding: 0;
+  }
+  .aff-management .aff-subpanel .aff-ref-maturity { border-top: 1px solid var(--aff-border); padding-top: 10px; }
+}
+
+@container management (max-width: 600px) {
+  .aff-management-head > :first-child { flex-basis: 100%; }
+  .aff-management-links { width: 100%; gap: 6px; }
+  .aff-management-links > * { flex: 1 1 120px; white-space: normal; text-align: center; align-self: stretch; }
+  .aff-management .aff-dir-toolbar { padding: 10px; }
+  .aff-management .aff-dir-controls .aff-input-wrap { flex-basis: 100%; }
+  .aff-management .aff-dir-controls > :not(.aff-input-wrap) { flex: 1 1 auto; }
+  .aff-management .aff-dir-controls .aff-secondary-btn { padding-inline: 8px; }
+  .aff-management-sort { min-width: 0; }
+  .sa-aff-wrap.aff-management .aff-tabs-bar button.aff-tab-btn { font-size: 12px; gap: 5px; padding-inline: 4px; }
+  .aff-management .aff-dir-pills { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .sa-aff-wrap.aff-management .aff-dir-pills button.aff-filter {
+    grid-column: span 2;
+    padding-inline: 3px;
+    gap: 4px;
+    min-height: 38px;
+    overflow-wrap: anywhere;
+  }
+  .aff-management .aff-dir-pills .aff-filter:nth-child(4):nth-last-child(2),
+  .aff-management .aff-dir-pills .aff-filter:nth-child(5):last-child { grid-column: span 3; }
+  .aff-management .aff-row-main,
+  .aff-management .aff-payout-history tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .aff-management .aff-payout-history td:nth-child(2) { grid-column: auto; }
+  .aff-management .aff-payout-history td:last-child { grid-column: 1 / -1; }
+  .aff-management .aff-ledger .aff-row-main td:nth-child(6) { grid-column: 1 / -1; grid-row: 4; }
+  .aff-management .aff-ledger .aff-row-main td:first-child { grid-column: auto; }
+  .aff-management .aff-ledger .aff-row-main td:nth-child(2) { background: var(--aff-surface-alt); }
+  .aff-management .aff-subpanel { padding: 10px; }
+  .aff-management .aff-subpanel-meta { gap: 7px; }
+  .aff-management .aff-subpanel .aff-ref-card { padding: 12px; }
+  .aff-management .aff-subpanel .aff-ref-card-top { flex-wrap: wrap; }
+  .aff-management .aff-subpanel .aff-ref-card-identity { flex-basis: 130px; }
+  .aff-management .aff-subpanel-head .aff-primary-btn { width: 100%; white-space: normal; }
+}

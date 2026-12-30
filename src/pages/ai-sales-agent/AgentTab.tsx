@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, Loader2, Mic, PhoneOff, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, Check, Loader2, Mic, PhoneOff, Plus, Trash2 } from 'lucide-react';
 import { AgentVoice, openSpeaker, type AgentPhase, type TalkLine } from './agentVoice';
+import { AgentFace, moves } from './AgentFace';
 import { CallChat } from './CallChat';
 import type { Shown } from './callStore';
 import { useCopy } from './copy';
 import { saveDesk, tryLink, type AgentNotes, type AgentSettings, type AgentSpeech, type AgentStyle, type AgentVoiceName, type DeskSettings, type DeskUsage } from './desk';
 import { cameraError, deskError } from './deskText';
-import { AgentOrb, agentStatus, talkAsChat } from './LiveAgent';
+import { agentStatus, talkAsChat } from './LiveAgent';
+import { FacePicker, lookOf } from './FacePicker';
 import { KnowsCard } from './KnowledgeCards';
 import { openMedia, stopMedia } from './media';
 import { NotesList } from './NotesList';
@@ -20,7 +22,7 @@ const SPEECHES: Record<AgentSpeech, string> = { 'ar-EG': 'العربية (مصر
 const FORM = 'sdk-agent-form', MOST_QUESTIONS = 40;
 
 /** Everything about the AI assistant: when it answers, who it is, what it knows, what it may do, and a way to try it first. */
-export function AgentTab({ desk, usage, reading }: { desk: DeskSettings; usage: DeskUsage | null; /** The file of the sales folder that is being read now. */ reading: string }) {
+export function AgentTab({ desk, usage, reading, onTests }: { desk: DeskSettings; usage: DeskUsage | null; /** A test was counted. */ onTests: (used: number, most: number) => void; /** The file of the sales folder that is being read now. */ reading: string }) {
   const { t } = useCopy();
   const [value, setValue] = useState(desk.agent);
   const [saving, setSaving] = useState(false);
@@ -47,6 +49,7 @@ export function AgentTab({ desk, usage, reading }: { desk: DeskSettings; usage: 
   // The form is only the first column: the test beside it has a form of its own, for writing to the assistant.
   return (
     <div className="sdk-settings">
+      <FacePicker value={value} onChange={set} />
       <KnowsCard desk={desk} value={value} reading={reading} onPlatform={platform => set({ platform })} />
       <SuggestedAnswers desk={desk} full={value.questions.length >= MOST_QUESTIONS} onUsed={row => setValue(current => ({ ...current, questions: [...current.questions, row] }))} />
       <form id={FORM} onSubmit={event => void save(event)}>
@@ -100,7 +103,7 @@ export function AgentTab({ desk, usage, reading }: { desk: DeskSettings; usage: 
       </form>
 
       <div>
-        <TryIt value={value} off={off} platformVoice={usage?.ai.voice} />
+        <TryIt value={value} off={off} platformVoice={usage?.ai.voice} minutes={usage?.ai.tryMinutes ?? 5} most={usage?.ai.tryTimes ?? 0} used={usage?.ai.tryUsed ?? 0} onTests={onTests} />
 
         <section className="sac-card">
           <h2>{t('When it calls a person', 'متى يطلب شخصًا')}</h2>
@@ -122,9 +125,9 @@ export function AgentTab({ desk, usage, reading }: { desk: DeskSettings; usage: 
 }
 
 /** A real conversation with the assistant as it is written now. It shows what a visitor would see and what your team would get. */
-function TryIt({ value, off, platformVoice }: { value: AgentSettings; off: boolean; platformVoice?: VoiceName }) {
+function TryIt({ value, off, platformVoice, minutes, most, used, onTests }: { value: AgentSettings; off: boolean; platformVoice?: VoiceName; /** Set by the platform. 0: no tests. */ minutes: number; /** How many tests this account gets in all. */ most: number; used: number; onTests: (used: number, most: number) => void }) {
   const { t } = useCopy();
-  const empty = !value.business.trim() && !value.platform;
+  const empty = !value.business.trim() && !value.platform, left = Math.max(0, most - used);
   const [voice, setVoice] = useState<AgentVoice | null>(null);
   const [phase, setPhase] = useState<AgentPhase>('connecting');
   const [talk, setTalk] = useState<TalkLine[]>([]);
@@ -133,13 +136,14 @@ function TryIt({ value, off, platformVoice }: { value: AgentSettings; off: boole
   const [asked, setAsked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [over, setOver] = useState<'' | 'agent' | 'time-limit'>('');
   const open = useRef<{ voice: AgentVoice; media: MediaStream | null } | null>(null), said = useRef<TalkLine[]>([]);
   const stop = () => { open.current?.voice.stop(); stopMedia(open.current?.media ?? null); open.current = null; setVoice(null); };
   useEffect(() => () => { open.current?.voice.stop(); stopMedia(open.current?.media ?? null); open.current = null; }, []);
 
   const begin = async () => {
     const speaker = openSpeaker();
-    setBusy(true); setError(''); setTalk([]); setShow({}); setNotes({}); setAsked(false); setPhase('connecting');
+    setBusy(true); setError(''); setOver(''); setTalk([]); setShow({}); setNotes({}); setAsked(false); setPhase('connecting');
     said.current = [];
     let media: MediaStream | null = null, refused = '';
     try { media = await openMedia({ camera: false, mic: true }); } catch (failure) { void speaker?.close(); setError(cameraError(failure, t)); setBusy(false); return; }
@@ -147,10 +151,12 @@ function TryIt({ value, off, platformVoice }: { value: AgentSettings; off: boole
       if (answer.screen) setShow(answer.screen);
       setNotes(current => ({ ...current, ...answer.visitor, ...answer.notes }));
       if (name === 'call_person') setAsked(true);
-    });
-    const next = new AgentVoice({ ...link, join: again => link.join(again).catch(failure => { refused = deskError(failure, t); throw failure; }) }, {
+    }, onTests);
+    const next = new AgentVoice({ ...link, join: (again, offer) => link.join(again, offer).catch(failure => { refused = deskError(failure, t); throw failure; }) }, {
       onPhase: now => { setPhase(now); if (now === 'failed') { setError(refused || t('The AI voice did not answer. Try again in a minute.', 'لم يرد صوت الذكاء الاصطناعي. حاول مرة أخرى بعد دقيقة.')); stop(); } },
-      onTalk: lines => { said.current = lines; setTalk(lines); }, onEnd: stop,
+      onTalk: lines => { said.current = lines; setTalk(lines); },
+      // It never just disappears: the page says why it is over.
+      onEnd: reason => { if (reason === 'over') setError(t('The AI voice did not answer. Try again in a minute.', 'لم يرد صوت الذكاء الاصطناعي. حاول مرة أخرى بعد دقيقة.')); else setOver(reason); stop(); },
     }, speaker, media);
     open.current = { voice: next, media };
     setVoice(next);
@@ -160,13 +166,17 @@ function TryIt({ value, off, platformVoice }: { value: AgentSettings; off: boole
   return (
     <section className="sac-card sdk-try" data-on={Boolean(voice)}>
       <h2>{t('Try it yourself', 'جرّبه بنفسك')}</h2>
-      <p>{t('Talk to it the way a visitor would. It uses what is on this page now, saved or not. A test lasts up to 5 minutes and nothing is kept.', 'تحدث معه كأنك زائر. يستخدم ما هو مكتوب في هذه الصفحة الآن، محفوظًا أو لا. تستمر التجربة حتى 5 دقائق ولا يُحفظ منها شيء.')}</p>
-      {voice && <div className="sdk-try-stage"><AgentOrb voice={voice} phase={phase} letter={[...(value.name || 'AI')][0]} /><b role="status">{agentStatus(phase, t)}</b></div>}
+      <p>{t('Talk to it the way a visitor would. It uses what is on this page now, saved or not. Nothing is kept.', 'تحدث معه كأنك زائر. يستخدم ما هو مكتوب في هذه الصفحة الآن، محفوظًا أو لا. ولا يُحفظ منها شيء.')}</p>
+      {!off && minutes > 0 && <p className="sdk-info" role="status"><b>{t('Tests left: {left} of {most}.', 'التجارب المتبقية: {left} من {most}.', { left, most })}</b> {t('This is the total for this account, not for one day.', 'هذا هو العدد الكلي لهذا الحساب، وليس لليوم الواحد.')} {t('Longest test, in minutes: {count}.', 'أطول تجربة، بالدقائق: {count}.', { count: minutes })}</p>}
+      {voice && <div className="sdk-try-stage" data-face={moves(lookOf(value.face))}><AgentFace look={lookOf(value.face)} voice={voice} phase={phase} name={value.name || 'AI'} /><b role="status">{agentStatus(phase, t)}</b></div>}
       {error && <p className="sac-error" role="alert">{error}</p>}
+      {over && <p className="sdk-info" role="status">{over === 'agent' ? t('The assistant said goodbye, so the test is over.', 'ودّعك المساعد، لذلك انتهت التجربة.') : t('The time for this test is over.', 'انتهى وقت هذه التجربة.')}</p>}
       {voice ? <button type="button" className="sdk-end" onClick={stop}><PhoneOff size={17} />{t('End the test', 'إنهاء التجربة')}</button>
-        : <button type="button" className="sac-primary" disabled={busy || off || empty} onClick={() => void begin()}>{busy ? <Loader2 size={17} className="sac-spin" /> : <Mic size={17} />}{t('Start a test', 'ابدأ تجربة')}</button>}
-      {!voice && !off && empty && <small>{t('Describe your business first.', 'اكتب وصفًا لنشاطك أولًا.')}</small>}
-      {isShowing(show) && <div className="sdk-try-show"><small>{t('On the visitor\'s screen', 'على شاشة الزائر')}</small><SharedView show={show} hostName={value.name} /></div>}
+        : <button type="button" className="sac-primary" disabled={busy || off || empty || !minutes || !left} onClick={() => void begin()}>{busy ? <Loader2 size={17} className="sac-spin" /> : <Mic size={17} />}{t('Start a test', 'ابدأ تجربة')}</button>}
+      {!voice && !off && !minutes && <small>{t('The platform has switched off the test.', 'أوقفت المنصة التجربة.')}</small>}
+      {!voice && !off && minutes > 0 && !left && <small>{t('You have used all of your tests. Ask your admin for more.', 'استخدمت كل تجاربك. اطلب المزيد من المسؤول.')}</small>}
+      {!voice && !off && minutes > 0 && left > 0 && empty && <small>{t('Describe your business first.', 'اكتب وصفًا لنشاطك أولًا.')}</small>}
+      {isShowing(show) && <div className="sdk-try-show"><small>{t('On the visitor\'s screen', 'على شاشة الزائر')}</small><SharedView show={show} hostName={value.name} booking={<p className="sdk-try-calendar"><CalendarDays size={18} />{t('Your booking calendar. The visitor picks a time and books right here, during the call.', 'تقويم الحجز. يختار الزائر الموعد ويحجز هنا مباشرةً أثناء المكالمة.')}</p>} /></div>}
       {(Object.keys(notes).length > 0 || asked) && <div className="sdk-try-notes"><small>{t('What your team would get', 'ما سيصل إلى فريقك')}</small>{asked && <p className="sdk-info">{t('It asked for a person. On a real call your team rings now.', 'طلب شخصًا. في المكالمة الحقيقية يرن الاتصال عند فريقك الآن.')}</p>}<NotesList notes={notes} /></div>}
       {(voice || talk.length > 0) && <div className="sdk-try-talk"><CallChat messages={talkAsChat(talk)} me="guest" otherName={value.name || 'AI'} onSend={async text => voice?.write(text)} /></div>}
     </section>

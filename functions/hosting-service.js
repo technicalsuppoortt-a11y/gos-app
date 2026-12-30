@@ -269,7 +269,7 @@ export async function publishAssetRequest(request, { workspace, db, hosting, app
 }
 
 export async function hostingDomainRequest(request, { workspace, db, hosting }) {
-  const { root } = await workspace(request, 'funnels');
+  const { user, root } = await workspace(request, 'funnels');
   const { operation = 'connect', domainId, assetId, name } = request.data ?? {};
   if (!['connect', 'check'].includes(operation) || !validId(domainId) || operation === 'connect' && (!validId(assetId) || typeof name !== 'string' || name.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(name))) throw new HttpsError('invalid-argument', 'Enter a valid domain and choose an asset.');
   const domainRef = root.collection('domains').doc(domainId);
@@ -318,7 +318,7 @@ export async function hostingDomainRequest(request, { workspace, db, hosting }) 
       tx.set(db.collection('site_domains').doc(domainName), {
         host: domainName,
         funnelId: targetAsset,
-        ownerUid: root.id,
+        ownerUid: user.uid,
         tenantId: root.id,
         status: verification.status === 'Connected' ? 'connected' : 'pending',
         ssl: verification.ssl === 'Active' ? 'Active' : 'Not configured',

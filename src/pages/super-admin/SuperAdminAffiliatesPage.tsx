@@ -78,6 +78,7 @@ import {
 import { AffiliatePayoutCheckoutModal } from '../affiliate/AffiliatePayoutCheckoutModal';
 import { AffiliateSelect } from '../affiliate/AffiliateSelect';
 import '../affiliate/affiliate.css';
+import './affiliate-management.css';
 
 type SuperAdminAffiliateTab = 'overview' | 'directory' | 'ledger' | 'settings';
 type DirectorySortKey = 'newest' | 'revenue' | 'conversions' | 'signups';
@@ -94,6 +95,26 @@ function initialsOf(name: string): string {
   if (!parts.length) return 'UP';
   if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
   return `${parts[0]![0] || ''}${parts[parts.length - 1]![0] || ''}`.toUpperCase();
+}
+
+function computeActualActiveDays(input: {
+  activatedAt?: string;
+  maturesAt?: string;
+  qualificationDays?: number;
+  fallbackDays: number;
+}) {
+  // Intentionally omit `status` so we always reflect true calendar elapsed days vs qualification window.
+  const info = computeMaturityInfo({
+    activatedAt: input.activatedAt,
+    maturesAt: input.maturesAt,
+    qualificationDays: input.qualificationDays,
+    fallbackDays: input.fallbackDays,
+  });
+  const startMs = input.activatedAt ? Date.parse(input.activatedAt) : NaN;
+  const activeDays = Number.isNaN(startMs)
+    ? info.elapsedDays
+    : Math.max(0, Math.floor((Date.now() - startMs) / 86_400_000));
+  return { ...info, activeDays };
 }
 
 function statusLabel(status: string): string {
@@ -645,6 +666,16 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
     { id: 'settings', label: 'Program Settings', icon: Settings },
   ];
 
+  const partnerColumns = [
+    t('Affiliate Partner'), t('Referral Code'), t('Status'),
+    t('Commission %'), t('Clicks / Admins'), t('Earned / Pending'), t('Actions'),
+  ];
+  const ledgerColumns = [
+    t('Affiliate'), t('Referred Admin'), t('Plan'),
+    t('Gross Amount'), t('Affiliate Share'), t('Status'), t('Actions'),
+  ];
+  const payoutColumns = [t('Date'), t('Affiliate'), t('Method'), t('Reference'), t('Amount Paid')];
+
   // Live $99.00/mo revenue split math for Program Settings & Edit % Modal
   const samplePlanUsd = 99;
   const clampedDraftRate = Math.max(0, Math.min(100, Number.isFinite(draftRate) ? draftRate : 0));
@@ -678,31 +709,22 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
   }
 
   return (
-    <div className="sa-aff-wrap" style={{ width: '100%', maxWidth: 1460, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* Header */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
-          gap: 16,
-          flexWrap: 'wrap',
-        }}
-      >
+    <div className="sa-aff-wrap aff-management">
+      <div className="aff-management-head">
         <div>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 11, fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#a78bfa' }}>
-            <Handshake size={14} />
+          <div className="aff-management-kicker">
+            <Handshake size={16} aria-hidden />
             <span>{t('PARTNER & REVENUE ATTRIBUTION')}</span>
           </div>
-          <h1 style={{ margin: '4px 0 4px', fontSize: 26, fontWeight: 800, letterSpacing: '-0.03em', color: 'var(--aff-text)' }}>
+          <h1>
             {t('Affiliate Management')}
           </h1>
-          <p style={{ margin: 0, fontSize: 13.5, color: 'var(--aff-muted)' }}>
+          <p>
             {t('Manage partner applications, custom commission tiers, referred Admin attribution, and auditable payouts.')}
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div className="aff-management-links">
           <button
             type="button"
             className="aff-secondary-btn"
@@ -729,7 +751,6 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Fix #1: Full-Width Executive Horizontal Tab Strip */}
       <div className="aff-tabs-shell">
         <div className="aff-tabs-bar" role="tablist" aria-label={t('Affiliate management sections')}>
           {tabs.map(tab => {
@@ -744,9 +765,9 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                 className={`aff-tab-btn${isActive ? ' is-active' : ''}`}
                 onClick={() => setActiveTab(tab.id)}
               >
-                {isActive && !reducedMotion && (
+                {isActive && (
                   <motion.span
-                    layoutId="sa-affiliate-active-tab"
+                    layoutId={reducedMotion ? undefined : 'sa-affiliate-active-tab'}
                     className="aff-tab-indicator"
                     transition={{ type: 'spring', stiffness: 440, damping: 36 }}
                   />
@@ -921,21 +942,11 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={reducedMotion ? undefined : { opacity: 0, y: -8 }}
               transition={{ duration: 0.22 }}
-              style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+              className="aff-management-list"
             >
-              <div
-                className="aff-card"
-                style={{
-                  padding: '14px 16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 12,
-                }}
-              >
+              <div className="aff-dir-toolbar">
                 {/* Status Filter Pills */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <div className="aff-dir-pills">
                   {(
                     [
                       { id: 'all', label: 'All', count: affiliates.length },
@@ -948,21 +959,19 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                     <button
                       key={pill.id}
                       type="button"
-                      className={dirStatus === pill.id ? 'aff-primary-btn' : 'aff-secondary-btn'}
-                      style={{ minHeight: 36, padding: '6px 13px', fontSize: 12 }}
+                      className="aff-filter"
+                      aria-pressed={dirStatus === pill.id}
                       onClick={() => setDirStatus(pill.id)}
                     >
                       <span>{t(pill.label)}</span>
-                      <span className="aff-tabular" style={{ opacity: 0.85, fontSize: 11 }}>
-                        ({pill.count})
-                      </span>
+                      <span className="aff-filter-count">{pill.count}</span>
                     </button>
                   ))}
                 </div>
 
                 {/* Search & Custom Sort Select */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: '1 1 360px', justifyContent: 'flex-end' }}>
-                  <div className="aff-input-wrap" style={{ minWidth: 230, flex: '1 1 240px', maxWidth: 340 }}>
+                <div className="aff-dir-controls">
+                  <div className="aff-input-wrap">
                     <span className="aff-input-icon">
                       <Search size={14} />
                     </span>
@@ -971,11 +980,12 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                       className="aff-input aff-input--with-icon"
                       style={{ minHeight: 36, paddingBlock: 6, fontSize: 12.5, background: 'var(--aff-surface)' }}
                       placeholder={t('Search name, email, or referral code…')}
+                      aria-label={t('Search name, email, or referral code…')}
                       value={dirSearch}
                       onChange={e => setDirSearch(e.target.value)}
                     />
                   </div>
-                  <div style={{ minWidth: 215 }}>
+                  <div className="aff-management-sort">
                     <AffiliateSelect
                       size="sm"
                       value={dirSort}
@@ -988,21 +998,20 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Fix #4: Refined Affiliates Table & Single-Row Action Cluster */}
-              <div className="aff-table-wrap">
-                <table className="aff-table">
+              <div className="aff-table-wrap--exec">
+                <table className="aff-table--exec aff-directory">
+                  <colgroup>
+                    <col className="col-dir-partner" />
+                    <col className="col-dir-code" />
+                    <col className="col-dir-status" />
+                    <col className="col-dir-comm" />
+                    <col className="col-dir-traffic" />
+                    <col className="col-dir-revenue" />
+                    <col className="col-dir-actions" />
+                  </colgroup>
                   <thead>
                     <tr>
-                      <th style={{ width: 38 }} />
-                      <th>{t('Affiliate Partner')}</th>
-                      <th>{t('Referral Code')}</th>
-                      <th>{t('Status')}</th>
-                      <th>{t('Commission %')}</th>
-                      <th>{t('Clicks / Admins')}</th>
-                      <th className="is-end">{t('Gross Revenue')}</th>
-                      <th className="is-end">{t('Earned / Pending')}</th>
-                      <th>{t('Joined')}</th>
-                      <th className="is-end" style={{ width: 64 }}>{t('Actions')}</th>
+                      {partnerColumns.map(label => <th key={label} scope="col">{label}</th>)}
                     </tr>
                   </thead>
                   <tbody>
@@ -1102,228 +1111,308 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
 
                       return (
                         <React.Fragment key={aff.id}>
-                          <tr>
-                            <td style={{ width: 38, paddingInlineEnd: 0 }}>
-                              <button
-                                type="button"
-                                className="aff-secondary-btn"
-                                style={{ width: 28, height: 28, minHeight: 28, padding: 0, borderRadius: 8 }}
-                                aria-expanded={isExpanded}
-                                aria-label={t('Toggle referred Admins')}
-                                onClick={() => setExpandedAffIds(prev => ({ ...prev, [aff.id]: !prev[aff.id] }))}
-                              >
-                                {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                              </button>
-                            </td>
-                            <td>
-                            <div
-                              className="aff-partner-cell"
-                              style={{ cursor: 'pointer' }}
-                              onClick={() => setSelectedAffiliateId(aff.id)}
-                            >
-                              <span className="aff-avatar-badge" aria-hidden="true">
-                                {initialsOf(aff.name)}
-                              </span>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                                <strong style={{ fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                  {aff.name}
-                                </strong>
-                                <span style={{ fontSize: 11.5, color: 'var(--aff-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                  {aff.email}
-                                </span>
-                                <span style={{ fontSize: 11, fontWeight: 600, color: '#7c3aed' }}>
-                                  {t(nicheLabel(aff.niche))}
-                                </span>
-                              </div>
-                            </div>
-                          </td>
-                          <td>
-                            {aff.refCode ? (
-                              <button
-                                type="button"
-                                className="aff-code-chip"
-                                onClick={() => copyToClipboard(buildReferralLink(aff.refCode), 'Referral link')}
-                                title={t('Copy referral link')}
-                              >
-                                <span>{aff.refCode}</span>
-                                <Copy size={11} />
-                              </button>
-                            ) : (
-                              <span style={{ color: 'var(--aff-muted)', fontSize: 12, whiteSpace: 'nowrap' }}>
-                                {t('Generated on approval')}
-                              </span>
-                            )}
-                          </td>
-                          <td>
-                            <span className={`aff-status-badge aff-status--${aff.status}`}>
-                              {t(statusLabel(aff.status))}
-                            </span>
-                          </td>
-                          <td>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, whiteSpace: 'nowrap' }}>
-                              <strong style={{ fontSize: 13.5 }}>
-                                {effRate}%{' '}
-                                {aff.commissionRate !== null && (
-                                  <small style={{ color: '#7c3aed', fontWeight: 700, fontSize: 10.5 }}>
-                                    ({t('Custom')})
-                                  </small>
-                                )}
-                              </strong>
-                              <small style={{ fontSize: 11, color: 'var(--aff-muted)' }}>
-                                {effType === 'recurring' ? t('Recurring') : t('First payment')}
-                              </small>
-                            </div>
-                          </td>
-                          <td>
-                            <div style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>
-                              <b>{aff.totalClicks}</b> {t('clicks')} · <b>{aff.totalSignups}</b> {t('admins')}
-                              <div style={{ fontSize: 11, color: '#10b981', fontWeight: 600 }}>
-                                {aff.activePaidAdmins} {t('paid')}
-                              </div>
-                            </div>
-                          </td>
-                          <td className="is-end" style={{ whiteSpace: 'nowrap' }}>
-                            <strong>{formatUsd(aff.grossRevenueUsd)}</strong>
-                          </td>
-                          <td className="is-end" style={{ whiteSpace: 'nowrap' }}>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              <strong style={{ color: '#10b981' }}>{formatUsd(aff.totalCommissionUsd)}</strong>
-                              <small style={{ fontSize: 11, color: 'var(--aff-muted)' }}>
-                                {t('Pending')}: {formatUsd(aff.pendingCommissionUsd)}
-                              </small>
-                            </div>
-                          </td>
-                          <td style={{ whiteSpace: 'nowrap', fontSize: 12, color: 'var(--aff-muted)' }}>
-                            {formatShortDate(aff.createdAt)}
-                          </td>
-                          <td className="is-end" style={{ width: 64 }}>
-                            <AffiliateActionMenu
-                              items={rowMenuItems}
-                              headerTitle={aff.name}
-                              headerSubtitle={aff.refCode || aff.email}
-                              busy={isBusy}
-                              ariaLabel="Actions"
-                            />
-                          </td>
-                        </tr>
-                        {isExpanded && (
-                          <tr>
-                            <td colSpan={10} style={{ background: 'var(--aff-surface-alt)', padding: '14px 18px' }}>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                                    <strong style={{ fontSize: 13 }}>
-                                      {t('Referred Admins')} ({affReferrals.length})
-                                    </strong>
-                                    <span className="aff-brand-badge">
-                                      {effQualDays}d {t('maturity window')}
+                          <tr className={`aff-row-main${isExpanded ? ' is-expanded' : ''}`}>
+                            <td data-label={partnerColumns[0]}>
+                              <div className="aff-partner-exec">
+                                <button
+                                  type="button"
+                                  className={`aff-expand-btn${isExpanded ? ' is-open' : ''}`}
+                                  aria-expanded={isExpanded}
+                                  aria-label={t('Toggle referred Admins')}
+                                  onClick={() => setExpandedAffIds(prev => ({ ...prev, [aff.id]: !prev[aff.id] }))}
+                                >
+                                  {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                </button>
+                                <div
+                                  className="aff-partner-click"
+                                  onClick={() => setSelectedAffiliateId(aff.id)}
+                                  title={`${aff.name} · ${aff.email}`}
+                                >
+                                  <span className="aff-avatar-wrap" aria-hidden="true">
+                                    <span className="aff-avatar-badge">
+                                      {initialsOf(aff.name)}
                                     </span>
-                                    <button
-                                      type="button"
-                                      className="aff-secondary-btn"
-                                      style={{ minHeight: 30, padding: '3px 10px', fontSize: 11.5 }}
-                                      onClick={() => void handleToggleNotifications(aff)}
-                                    >
-                                      {aff.notificationsEnabled ? <Bell size={12} /> : <BellOff size={12} />}
-                                      <span>
-                                        {aff.notificationsEnabled ? t('Notifications On') : t('Notifications Muted')}
-                                      </span>
-                                    </button>
+                                    <i className={`aff-avatar-dot is-${aff.status}`} />
+                                  </span>
+                                  <div className="aff-partner-copy">
+                                    <strong className="aff-partner-name" dir="auto">
+                                      {aff.name}
+                                    </strong>
+                                    <span className="aff-partner-email" dir="ltr">
+                                      {aff.email}
+                                    </span>
+                                    <span className="aff-niche-pill">
+                                      {t(nicheLabel(aff.niche))}
+                                    </span>
                                   </div>
-                                  {eligibleComms.length > 0 && (
-                                    <button
-                                      type="button"
-                                      className="aff-primary-btn"
-                                      style={{ minHeight: 32, padding: '5px 12px', fontSize: 12 }}
-                                      onClick={() => openPayoutCheckoutForAffiliate(aff)}
-                                    >
-                                      <Wallet size={13} />
-                                      <span>
-                                        {t('Pay Out Eligible Balance')} ({formatUsd(eligibleTotal)})
-                                      </span>
-                                    </button>
-                                  )}
                                 </div>
-
-                                {affReferrals.length === 0 ? (
-                                  <small style={{ color: 'var(--aff-muted)' }}>
-                                    {t('No referred Admins yet for this partner.')}
-                                  </small>
-                                ) : (
-                                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 10 }}>
-                                    {affReferrals.map(ref => {
-                                      const adm = resolveAdminDisplay(ref.adminId, ref.maskedName, ref.maskedEmail);
-                                      const maturity = computeMaturityInfo({
-                                        activatedAt: ref.activatedAt || ref.lastPaymentAt || ref.signupDate,
-                                        maturesAt: ref.maturesAt,
-                                        qualificationDays: ref.qualificationDays,
-                                        fallbackDays: effQualDays,
-                                      });
-                                      const isPaidRef = ref.paymentsCount > 0 || ref.status === 'active_paid';
-                                      return (
-                                        <div
-                                          key={ref.id}
-                                          style={{
-                                            padding: '10px 12px',
-                                            borderRadius: 11,
-                                            background: 'var(--aff-surface)',
-                                            border: '1px solid var(--aff-border)',
-                                            display: 'flex',
-                                            flexDirection: 'column',
-                                            gap: 6,
-                                            fontSize: 12,
-                                          }}
-                                        >
-                                          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
-                                            <div style={{ minWidth: 0 }}>
-                                              <strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                {adm.name}
-                                              </strong>
-                                              <small style={{ color: 'var(--aff-muted)' }}>{adm.email}</small>
-                                            </div>
-                                            <span className={`aff-status-badge aff-status--${ref.status}`}>
-                                              {t(statusLabel(ref.status))}
-                                            </span>
-                                          </div>
-                                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', color: 'var(--aff-text-secondary)' }}>
-                                            <span>{ref.currentPlanName}</span>
-                                            <span>{formatShortDate(ref.activatedAt || ref.signupDate)}</span>
-                                          </div>
-                                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 5, borderTop: '1px solid var(--aff-border)' }}>
-                                            {isPaidRef ? (
-                                              maturity.matured ? (
-                                                <span className="aff-status-badge aff-status--approved" style={{ fontSize: 10.5 }}>
-                                                  {t('Matured / Eligible')}
-                                                </span>
-                                              ) : (
-                                                <span className="aff-status-badge aff-status--pending" style={{ fontSize: 10.5 }}>
-                                                  {maturity.remainingDays} {t('days left')}
-                                                </span>
-                                              )
-                                            ) : (
-                                              <span style={{ fontSize: 11, color: 'var(--aff-muted)' }}>
-                                                {t('Awaiting first payment')}
-                                              </span>
-                                            )}
-                                            <strong className="aff-tabular" style={{ color: '#10b981' }}>
-                                              {formatUsd(ref.totalCommissionUsd)}
-                                            </strong>
-                                          </div>
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
+                              </div>
+                            </td>
+                            <td data-label={partnerColumns[1]}>
+                              {aff.refCode ? (
+                                <button
+                                  type="button"
+                                  className="aff-code-chip aff-code-chip--compact"
+                                  onClick={() => copyToClipboard(buildReferralLink(aff.refCode), 'Referral link')}
+                                  title={t('Copy referral link')}
+                                >
+                                  <span>{aff.refCode}</span>
+                                  <Copy size={11} style={{ flexShrink: 0 }} />
+                                </button>
+                              ) : (
+                                <span className="aff-code-pending" title={t('Generated on approval')}>
+                                  <Clock size={11} style={{ flexShrink: 0 }} aria-hidden="true" />
+                                  <span>{t('Pending')}</span>
+                                </span>
+                              )}
+                            </td>
+                            <td data-label={partnerColumns[2]}>
+                              <div className="aff-cell-stack">
+                                <span className={`aff-status-badge aff-status--${aff.status}`}>
+                                  {t(statusLabel(aff.status))}
+                                </span>
+                                <span className="aff-cell-sub" title={t('Joined')}>
+                                  {formatShortDate(aff.createdAt)}
+                                </span>
+                              </div>
+                            </td>
+                            <td data-label={partnerColumns[3]}>
+                              <div className="aff-cell-stack">
+                                <strong style={{ fontSize: 13.5 }}>
+                                  {effRate}%
+                                  {aff.commissionRate !== null && (
+                                    <span className="aff-custom-tag">{t('Custom')}</span>
+                                  )}
+                                </strong>
+                                <span className="aff-cell-sub">
+                                  {effType === 'recurring' ? t('Recurring') : t('First payment')}
+                                </span>
+                              </div>
+                            </td>
+                            <td data-label={partnerColumns[4]}>
+                              <div className="aff-cell-stack">
+                                <span style={{ fontSize: 12 }}>
+                                  <b>{aff.totalClicks}</b> <span style={{ color: 'var(--aff-muted)' }}>{t('clicks')}</span>
+                                  {' · '}
+                                  <b>{aff.totalSignups}</b>{' '}
+                                  <span style={{ color: 'var(--aff-muted)' }}>
+                                    {aff.totalSignups === 1 ? t('Admin') : t('admins')}
+                                  </span>
+                                </span>
+                                <span className={`aff-paid-pill${aff.activePaidAdmins === 0 ? ' is-zero' : ''}`}>
+                                  {aff.activePaidAdmins} {t('paid')}
+                                </span>
+                              </div>
+                            </td>
+                            <td data-label={partnerColumns[5]}>
+                              <div className="aff-cell-stack">
+                                <strong className={`aff-money-primary${aff.totalCommissionUsd <= 0 ? ' is-zero' : ''}`}>
+                                  {formatUsd(aff.totalCommissionUsd)}
+                                </strong>
+                                <span className="aff-money-gross">
+                                  {formatUsd(aff.grossRevenueUsd)} <span>{t('gross')}</span>
+                                </span>
+                                {aff.pendingCommissionUsd > 0 && (
+                                  <span className="aff-cell-sub aff-pending-value">
+                                    {t('Pending')}: {formatUsd(aff.pendingCommissionUsd)}
+                                  </span>
                                 )}
+                              </div>
+                            </td>
+                            <td data-label={partnerColumns[6]}>
+                              <div className="aff-exec-actions">
+                                {aff.status === 'pending' ? (
+                                  <button
+                                    type="button"
+                                    className="aff-quick-icon-btn is-approve"
+                                    title={t('Approve Partner')}
+                                    aria-label={t('Approve Partner')}
+                                    disabled={isBusy}
+                                    onClick={() => void handleApproveAffiliate(aff)}
+                                  >
+                                    {isBusy ? (
+                                      <LoaderCircle size={14} className="animate-spin" />
+                                    ) : (
+                                      <Check size={14} strokeWidth={2.6} />
+                                    )}
+                                  </button>
+                                ) : eligibleComms.length > 0 ? (
+                                  <button
+                                    type="button"
+                                    className="aff-quick-icon-btn is-payout"
+                                    title={`${t('Pay Out')} (${formatUsd(eligibleTotal)})`}
+                                    aria-label={`${t('Pay Out')} (${formatUsd(eligibleTotal)})`}
+                                    disabled={isBusy}
+                                    onClick={() => openPayoutCheckoutForAffiliate(aff)}
+                                  >
+                                    <Wallet size={14} />
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="aff-quick-icon-btn"
+                                    title={t('View Partner Details')}
+                                    aria-label={t('View Partner Details')}
+                                    onClick={() => setSelectedAffiliateId(aff.id)}
+                                  >
+                                    <Eye size={14} />
+                                  </button>
+                                )}
+                                <AffiliateActionMenu
+                                  items={rowMenuItems}
+                                  headerTitle={aff.name}
+                                  headerSubtitle={aff.refCode || aff.email}
+                                  busy={isBusy}
+                                  ariaLabel="Actions"
+                                />
                               </div>
                             </td>
                           </tr>
-                        )}
-                      </React.Fragment>
+                          {isExpanded && (
+                            <tr className="aff-row-detail">
+                              <td colSpan={7}>
+                                <div className="aff-subpanel">
+                                  <div className="aff-subpanel-head">
+                                    <div className="aff-subpanel-meta">
+                                      <strong style={{ fontSize: 13 }}>
+                                        {t('Referred Admins')} ({affReferrals.length})
+                                      </strong>
+                                      <span className="aff-brand-badge">
+                                        {effQualDays}d {t('maturity window')}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        className="aff-secondary-btn"
+                                        style={{ minHeight: 30, padding: '3px 10px', fontSize: 11.5 }}
+                                        onClick={() => void handleToggleNotifications(aff)}
+                                      >
+                                        {aff.notificationsEnabled ? <Bell size={12} /> : <BellOff size={12} />}
+                                        <span>
+                                          {aff.notificationsEnabled ? t('Notifications On') : t('Notifications Muted')}
+                                        </span>
+                                      </button>
+                                    </div>
+                                    {eligibleComms.length > 0 && (
+                                      <button
+                                        type="button"
+                                        className="aff-primary-btn"
+                                        style={{ minHeight: 32, padding: '5px 14px', fontSize: 12 }}
+                                        onClick={() => openPayoutCheckoutForAffiliate(aff)}
+                                      >
+                                        <Wallet size={13} />
+                                        <span>
+                                          {t('Pay Out Eligible Balance')} ({formatUsd(eligibleTotal)})
+                                        </span>
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  {affReferrals.length === 0 ? (
+                                    <small style={{ color: 'var(--aff-muted)' }}>
+                                      {t('No referred Admins yet for this partner.')}
+                                    </small>
+                                  ) : (
+                                    <div className="aff-ref-grid">
+                                      {affReferrals.map(ref => {
+                                        const adm = resolveAdminDisplay(ref.adminId, ref.maskedName, ref.maskedEmail);
+                                        const startDateIso = ref.activatedAt || ref.lastPaymentAt || ref.signupDate;
+                                        const maturity = computeActualActiveDays({
+                                          activatedAt: startDateIso,
+                                          maturesAt: ref.maturesAt,
+                                          qualificationDays: ref.qualificationDays,
+                                          fallbackDays: effQualDays,
+                                        });
+                                        const isPaidRef = ref.paymentsCount > 0 || ref.status === 'active_paid';
+                                        const pct = Math.max(0, Math.min(100, maturity.progressPct));
+                                        return (
+                                          <div key={ref.id} className="aff-ref-card">
+                                            <div className="aff-ref-card-top">
+                                              <div className="aff-ref-card-identity">
+                                                <span className="aff-ref-avatar" aria-hidden="true">
+                                                  {initialsOf(adm.name || adm.email)}
+                                                </span>
+                                                <div className="aff-partner-copy">
+                                                  <strong className="aff-partner-name" dir="auto" style={{ fontSize: 12.5 }}>
+                                                    {adm.name}
+                                                  </strong>
+                                                  <span className="aff-partner-email" dir="ltr" style={{ fontSize: 11 }}>
+                                                    {adm.email}
+                                                  </span>
+                                                </div>
+                                              </div>
+                                              <span className={`aff-status-badge aff-status--${ref.status}`}>
+                                                {t(statusLabel(ref.status))}
+                                              </span>
+                                            </div>
+                                            <div className="aff-ref-card-plan">
+                                              <span className="aff-ref-plan-pill">{ref.currentPlanName}</span>
+                                              <span className="aff-cell-sub">
+                                                {formatShortDate(startDateIso)}
+                                                {isPaidRef && maturity.maturesAt && !maturity.matured
+                                                  ? ` → ${formatShortDate(maturity.maturesAt)}`
+                                                  : ''}
+                                              </span>
+                                            </div>
+                                            <div className="aff-ref-maturity">
+                                              {isPaidRef && (
+                                                <>
+                                                  <div className="aff-maturity-meta">
+                                                    <span>
+                                                      <strong className="aff-tabular">
+                                                        {maturity.activeDays}d
+                                                      </strong>{' '}
+                                                      {t('of')}{' '}
+                                                      <strong className="aff-tabular">{maturity.totalDays}d</strong>{' '}
+                                                      {t('active')}
+                                                    </span>
+                                                    <span className="aff-tabular" style={{ fontWeight: 700, color: maturity.matured ? '#059669' : '#d97706' }}>
+                                                      {maturity.matured ? '100%' : `${pct}%`}
+                                                    </span>
+                                                  </div>
+                                                  <div className="aff-maturity-track" aria-hidden="true">
+                                                    <div
+                                                      className={`aff-maturity-fill${maturity.matured ? ' is-matured' : ''}`}
+                                                      style={{ width: `${maturity.matured ? 100 : pct}%` }}
+                                                    />
+                                                  </div>
+                                                </>
+                                              )}
+                                              <div className="aff-ref-maturity-row">
+                                                {isPaidRef ? (
+                                                  maturity.matured ? (
+                                                    <span className="aff-status-badge aff-status--approved" style={{ fontSize: 10.5 }}>
+                                                      {t('Matured / Eligible')}
+                                                    </span>
+                                                  ) : (
+                                                    <span className="aff-status-badge aff-status--pending" style={{ fontSize: 10.5 }}>
+                                                      {maturity.remainingDays} {t('days left')}
+                                                    </span>
+                                                  )
+                                                ) : (
+                                                  <span style={{ fontSize: 11, color: 'var(--aff-muted)' }}>
+                                                    {t('Awaiting first payment')} · {maturity.activeDays}d
+                                                  </span>
+                                                )}
+                                                <strong className="aff-money-primary aff-tabular">
+                                                  {formatUsd(ref.totalCommissionUsd)}
+                                                </strong>
+                                              </div>
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
                       );
                     })}
                     {filteredAffiliates.length === 0 && (
                       <tr>
-                        <td colSpan={10}>
+                        <td colSpan={7}>
                           <div className="aff-empty-state">
                             <Users size={26} style={{ color: '#a78bfa' }} />
                             <strong style={{ color: 'var(--aff-text)' }}>
@@ -1352,20 +1441,10 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={reducedMotion ? undefined : { opacity: 0, y: -8 }}
               transition={{ duration: 0.22 }}
-              style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+              className="aff-management-list"
             >
-              <div
-                className="aff-card"
-                style={{
-                  padding: '14px 16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 12,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <div className="aff-dir-toolbar">
+                <div className="aff-dir-pills">
                   {(
                     [
                       { id: 'all', label: 'All' },
@@ -1379,8 +1458,8 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                     <button
                       key={pill.id}
                       type="button"
-                      className={ledgerStatus === pill.id ? 'aff-primary-btn' : 'aff-secondary-btn'}
-                      style={{ minHeight: 36, padding: '6px 13px', fontSize: 12 }}
+                      className="aff-filter"
+                      aria-pressed={ledgerStatus === pill.id}
                       onClick={() => setLedgerStatus(pill.id)}
                     >
                       <span>{t(pill.label)}</span>
@@ -1388,8 +1467,8 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                   ))}
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <div className="aff-input-wrap" style={{ minWidth: 250 }}>
+                <div className="aff-dir-controls">
+                  <div className="aff-input-wrap">
                     <span className="aff-input-icon">
                       <Search size={14} />
                     </span>
@@ -1398,6 +1477,7 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                       className="aff-input aff-input--with-icon"
                       style={{ minHeight: 36, paddingBlock: 6, fontSize: 12.5, background: 'var(--aff-surface)' }}
                       placeholder={t('Search affiliate, admin, plan, or reference…')}
+                      aria-label={t('Search affiliate, admin, plan, or reference…')}
                       value={ledgerSearch}
                       onChange={e => setLedgerSearch(e.target.value)}
                     />
@@ -1425,20 +1505,20 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="aff-table-wrap">
-                <table className="aff-table">
+              <div className="aff-table-wrap--exec">
+                <table className="aff-table--exec aff-ledger">
+                  <colgroup>
+                    <col className="col-led-partner" />
+                    <col className="col-led-admin" />
+                    <col className="col-led-plan" />
+                    <col className="col-led-gross" />
+                    <col className="col-led-share" />
+                    <col className="col-led-status" />
+                    <col className="col-led-actions" />
+                  </colgroup>
                   <thead>
                     <tr>
-                      <th>{t('Affiliate')}</th>
-                      <th>{t('Referred Admin')}</th>
-                      <th>{t('Plan')}</th>
-                      <th className="is-end">{t('Gross Amount')}</th>
-                      <th className="is-end">{t('Commission %')}</th>
-                      <th className="is-end">{t('Affiliate Share')}</th>
-                      <th className="is-end">{t('UpKlick Net Share')}</th>
-                      <th>{t('Status')}</th>
-                      <th>{t('Date')}</th>
-                      <th className="is-end" style={{ width: 64 }}>{t('Actions')}</th>
+                      {ledgerColumns.map(label => <th key={label} scope="col">{label}</th>)}
                     </tr>
                   </thead>
                   <tbody>
@@ -1450,12 +1530,22 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                       );
                       const isBusy = busyActionId === comm.id;
                       const commAff = affiliates.find(a => a.id === comm.affiliateId);
+                      const matchedRef = referrals.find(
+                        r => r.affiliateId === comm.affiliateId && r.adminId === comm.adminId,
+                      );
+                      const startIso = matchedRef?.activatedAt || comm.activatedAt || comm.createdAt;
                       const maturity = computeMaturityInfo({
-                        activatedAt: comm.activatedAt || comm.createdAt,
-                        maturesAt: comm.maturesAt,
-                        qualificationDays: comm.qualificationDays,
+                        activatedAt: startIso,
+                        maturesAt: comm.maturesAt || matchedRef?.maturesAt,
+                        qualificationDays: comm.qualificationDays ?? matchedRef?.qualificationDays,
                         fallbackDays: effectiveAffiliateQualificationDays(commAff, settings),
                         status: comm.status,
+                      });
+                      const realAge = computeActualActiveDays({
+                        activatedAt: startIso,
+                        maturesAt: comm.maturesAt || matchedRef?.maturesAt,
+                        qualificationDays: comm.qualificationDays ?? matchedRef?.qualificationDays,
+                        fallbackDays: effectiveAffiliateQualificationDays(commAff, settings),
                       });
                       const commMenuItems: AffiliateActionMenuItem[] = [];
 
@@ -1494,81 +1584,115 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                       }
 
                       return (
-                        <tr key={comm.id}>
-                          <td>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              <strong>{comm.affiliateName || 'Partner'}</strong>
-                              <small style={{ fontSize: 11, color: 'var(--aff-muted)' }}>{comm.refCode}</small>
+                        <tr key={comm.id} className="aff-row-main">
+                          <td data-label={ledgerColumns[0]}>
+                            <div className="aff-partner-copy">
+                              <strong className="aff-partner-name" dir="auto">
+                                {comm.affiliateName || 'Partner'}
+                              </strong>
+                              <span className="aff-cell-sub" style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' }}>
+                                {comm.refCode}
+                              </span>
                             </div>
                           </td>
-                          <td>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              <strong>{adminInfo.name}</strong>
-                              <small style={{ fontSize: 11, color: 'var(--aff-muted)' }}>{adminInfo.email}</small>
+                          <td data-label={ledgerColumns[1]}>
+                            <div className="aff-partner-copy" title={`${adminInfo.name} · ${adminInfo.email}`}>
+                              <strong className="aff-partner-name" dir="auto">
+                                {adminInfo.name}
+                              </strong>
+                              <span className="aff-partner-email" dir="ltr">
+                                {adminInfo.email}
+                              </span>
                             </div>
                           </td>
-                          <td>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              <span>{comm.planName}</span>
-                              <small style={{ fontSize: 11, color: 'var(--aff-muted)' }}>
+                          <td data-label={ledgerColumns[2]}>
+                            <div className="aff-cell-stack">
+                              <span className="aff-ref-plan-pill" style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {comm.planName}
+                              </span>
+                              <span className="aff-cell-sub">
                                 {comm.paymentType === 'renewal' ? t('Renewal') : t('Subscription')}
-                              </small>
+                              </span>
                             </div>
                           </td>
-                          <td className="is-end" style={{ whiteSpace: 'nowrap' }}>
-                            <strong>{formatUsd(comm.grossAmount)}</strong>
-                            {comm.currency !== 'USD' && (
-                              <small style={{ display: 'block', fontSize: 11, color: 'var(--aff-muted)' }}>
-                                ({comm.originalGrossAmount} {comm.currency})
-                              </small>
-                            )}
+                          <td data-label={ledgerColumns[3]}>
+                            <div className="aff-cell-stack">
+                              <strong style={{ whiteSpace: 'nowrap' }}>{formatUsd(comm.grossAmount)}</strong>
+                              <span className="aff-custom-tag" style={{ marginInlineStart: 0 }}>
+                                {comm.commissionRate}%
+                              </span>
+                              {comm.currency !== 'USD' && (
+                                <span className="aff-cell-sub">
+                                  ({comm.originalGrossAmount} {comm.currency})
+                                </span>
+                              )}
+                            </div>
                           </td>
-                          <td className="is-end" style={{ whiteSpace: 'nowrap' }}>
-                            <strong>{comm.commissionRate}%</strong>
+                          <td data-label={ledgerColumns[4]}>
+                            <div className="aff-cell-stack">
+                              <strong className="aff-money-primary">
+                                {formatUsd(comm.commissionAmount)}
+                              </strong>
+                              <span className="aff-cell-sub" title={t('UpKlick Net Share')}>
+                                UpKlick: {formatUsd(comm.platformNetAmount)}
+                              </span>
+                            </div>
                           </td>
-                          <td className="is-end" style={{ whiteSpace: 'nowrap' }}>
-                            <strong style={{ color: '#10b981' }}>{formatUsd(comm.commissionAmount)}</strong>
-                          </td>
-                          <td className="is-end" style={{ whiteSpace: 'nowrap' }}>
-                            <strong>{formatUsd(comm.platformNetAmount)}</strong>
-                          </td>
-                          <td>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
+                          <td data-label={ledgerColumns[5]}>
+                            <div className="aff-cell-stack">
                               <span className={`aff-status-badge aff-status--${comm.status === 'maturing' ? 'pending' : comm.status}`}>
                                 {t(statusLabel(comm.status))}
                               </span>
-                              {(comm.status === 'maturing' || comm.status === 'pending') && (
-                                <small style={{ fontSize: 10.5, color: maturity.matured ? '#10b981' : '#f59e0b', fontWeight: 700 }}>
-                                  {maturity.matured
-                                    ? t('Matured / Eligible')
-                                    : `${maturity.remainingDays} ${t('days left')}`}
-                                </small>
+                              {comm.status !== 'paid' && comm.status !== 'reversed' && (
+                                <div className="aff-ledger-maturity">
+                                  <div className="aff-maturity-track" aria-hidden="true">
+                                    <div
+                                      className={`aff-maturity-fill${realAge.matured ? ' is-matured' : ''}`}
+                                      style={{ width: `${realAge.matured ? 100 : realAge.progressPct}%` }}
+                                    />
+                                  </div>
+                                  <div className="aff-ledger-maturity-text">
+                                    <span className="aff-tabular" style={{ color: 'var(--aff-text-secondary)' }}>
+                                      {realAge.activeDays}/{realAge.totalDays}d
+                                    </span>
+                                    {realAge.matured ? (
+                                      <span className="is-done">{t('Ready')}</span>
+                                    ) : (
+                                      <span className="is-wait">{realAge.remainingDays} {t('days left')}</span>
+                                    )}
+                                  </div>
+                                </div>
                               )}
+                              <span className="aff-cell-sub" style={{ whiteSpace: 'normal', lineHeight: 1.3 }}>
+                                {formatShortDate(startIso)}
+                                {comm.status !== 'paid' && comm.status !== 'reversed' && !realAge.matured && realAge.maturesAt
+                                  ? ` → ${formatShortDate(realAge.maturesAt)}`
+                                  : ''}
+                              </span>
                               {comm.payoutReference && (
-                                <small style={{ fontSize: 10.5, color: 'var(--aff-muted)' }}>
+                                <span className="aff-cell-sub" title={`${t('Ref')}: ${comm.payoutReference}`}>
                                   {t('Ref')}: {comm.payoutReference}
-                                </small>
+                                </span>
                               )}
                             </div>
                           </td>
-                          <td style={{ whiteSpace: 'nowrap', fontSize: 12, color: 'var(--aff-muted)' }}>
-                            {formatShortDate(comm.createdAt)}
-                          </td>
-                          <td className="is-end" style={{ width: 64 }}>
-                            <AffiliateActionMenu
-                              items={commMenuItems}
-                              headerTitle={comm.affiliateName || 'Partner'}
-                              headerSubtitle={`${formatUsd(comm.commissionAmount)} · ${t(statusLabel(comm.status))}`}
-                              busy={isBusy}
-                              ariaLabel="Actions"
-                            />
+                          <td data-label={ledgerColumns[6]}>
+                            <div className="aff-exec-actions">
+                              <AffiliateActionMenu
+                                items={commMenuItems}
+                                headerTitle={comm.affiliateName || 'Partner'}
+                                headerSubtitle={`${formatUsd(comm.commissionAmount)} · ${t(statusLabel(comm.status))}`}
+                                busy={isBusy}
+                                ariaLabel="Actions"
+                              />
+                            </div>
                           </td>
                         </tr>
                       );
                     })}
                     {filteredCommissions.length === 0 && (
                       <tr>
-                        <td colSpan={10}>
+                        <td colSpan={7}>
                           <div className="aff-empty-state">
                             <Wallet size={26} style={{ color: '#a78bfa' }} />
                             <strong style={{ color: 'var(--aff-text)' }}>
@@ -1595,28 +1719,24 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                     <span className="aff-brand-badge">{payouts.length}</span>
                   </div>
                   <div className="aff-table-wrap">
-                    <table className="aff-table">
+                    <table className="aff-table aff-payout-history">
                       <thead>
                         <tr>
-                          <th>{t('Date')}</th>
-                          <th>{t('Affiliate')}</th>
-                          <th>{t('Method')}</th>
-                          <th>{t('Reference')}</th>
-                          <th className="is-end">{t('Amount Paid')}</th>
+                          {payoutColumns.map(label => <th key={label} scope="col">{label}</th>)}
                         </tr>
                       </thead>
                       <tbody>
                         {payouts.map(p => (
                           <tr key={p.id}>
-                            <td style={{ whiteSpace: 'nowrap', fontSize: 12, color: 'var(--aff-muted)' }}>
+                            <td data-label={payoutColumns[0]} style={{ fontSize: 12, color: 'var(--aff-muted)' }}>
                               {formatShortDate(p.paidAt)}
                             </td>
-                            <td>
+                            <td data-label={payoutColumns[1]}>
                               <strong>{p.affiliateName || 'Partner'}</strong>
                               <small style={{ display: 'block', fontSize: 11, color: 'var(--aff-muted)' }}>{p.refCode}</small>
                             </td>
-                            <td>{t(payoutMethodLabel(p.payoutMethod))}</td>
-                            <td style={{ fontSize: 12, color: 'var(--aff-muted)' }}>
+                            <td data-label={payoutColumns[2]}>{t(payoutMethodLabel(p.payoutMethod))}</td>
+                            <td data-label={payoutColumns[3]} style={{ fontSize: 12, color: 'var(--aff-muted)' }}>
                               {p.referenceNumber || '—'}
                               {p.receiptUrl && (
                                 <a
@@ -1629,7 +1749,7 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                                 </a>
                               )}
                             </td>
-                            <td className="is-end">
+                            <td data-label={payoutColumns[4]}>
                               <strong className="aff-tabular" style={{ color: '#10b981' }}>
                                 {formatUsd(p.amountUsd)}
                               </strong>
@@ -1889,14 +2009,15 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                         <button
                           key={method.id}
                           type="button"
-                          role="switch"
-                          aria-checked={checked}
+                          aria-pressed={checked}
                           className={`aff-payout-tile${checked ? ' is-checked' : ''}`}
                           onClick={() => handleTogglePayoutMethod(method.id)}
                         >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
-                            <CreditCard size={16} style={{ color: checked ? '#7c3aed' : 'var(--aff-muted)' }} />
-                            <span>{t(method.label)}</span>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+                            <CreditCard size={16} style={{ color: checked ? '#7c3aed' : 'var(--aff-muted)', flexShrink: 0 }} />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {t(method.label)}
+                            </span>
                           </span>
                           <span className="aff-payout-check" aria-hidden="true">
                             <Check size={13} strokeWidth={2.8} />
@@ -2241,52 +2362,83 @@ export const SuperAdminAffiliatesPage: React.FC = () => {
                         .filter(r => r.affiliateId === selectedAffiliate.id)
                         .map(ref => {
                           const adm = resolveAdminDisplay(ref.adminId, ref.maskedName, ref.maskedEmail);
-                          const maturity = computeMaturityInfo({
-                            activatedAt: ref.activatedAt || ref.lastPaymentAt || ref.signupDate,
+                          const startDateIso = ref.activatedAt || ref.lastPaymentAt || ref.signupDate;
+                          const maturity = computeActualActiveDays({
+                            activatedAt: startDateIso,
                             maturesAt: ref.maturesAt,
                             qualificationDays: ref.qualificationDays,
                             fallbackDays: effectiveAffiliateQualificationDays(selectedAffiliate, settings),
                           });
                           const isPaidRef = ref.paymentsCount > 0 || ref.status === 'active_paid';
+                          const pct = Math.max(0, Math.min(100, maturity.progressPct));
                           return (
-                            <div
-                              key={ref.id}
-                              style={{
-                                padding: '10px 12px',
-                                borderRadius: 10,
-                                background: 'var(--aff-surface-alt)',
-                                border: '1px solid var(--aff-border)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: 10,
-                                fontSize: 12.5,
-                              }}
-                            >
-                              <div>
-                                <strong>{adm.name}</strong>
-                                <div style={{ fontSize: 11.5, color: 'var(--aff-muted)' }}>
-                                  {adm.email} · {ref.currentPlanName} · {formatShortDate(ref.activatedAt || ref.signupDate)}
-                                </div>
-                                {isPaidRef && (
-                                  <div style={{ marginTop: 4 }}>
-                                    <span
-                                      className={`aff-status-badge ${maturity.matured ? 'aff-status--approved' : 'aff-status--pending'}`}
-                                      style={{ fontSize: 10.5 }}
-                                    >
-                                      {maturity.matured
-                                        ? t('Matured / Eligible')
-                                        : `${maturity.remainingDays} ${t('days left')}`}
+                            <div key={ref.id} className="aff-ref-card">
+                              <div className="aff-ref-card-top">
+                                <div className="aff-ref-card-identity">
+                                  <span className="aff-ref-avatar" aria-hidden="true">
+                                    {initialsOf(adm.name || adm.email)}
+                                  </span>
+                                  <div className="aff-partner-copy">
+                                    <strong className="aff-partner-name" dir="auto" style={{ fontSize: 12.5 }}>
+                                      {adm.name}
+                                    </strong>
+                                    <span className="aff-partner-email" dir="ltr" style={{ fontSize: 11 }}>
+                                      {adm.email}
                                     </span>
                                   </div>
-                                )}
-                              </div>
-                              <div style={{ textAlign: 'end' }}>
+                                </div>
                                 <span className={`aff-status-badge aff-status--${ref.status}`}>
                                   {t(statusLabel(ref.status))}
                                 </span>
-                                <div className="aff-tabular" style={{ fontSize: 11.5, marginTop: 3 }}>
-                                  {formatUsd(ref.totalGrossUsd)} ({t('Comm')}: {formatUsd(ref.totalCommissionUsd)})
+                              </div>
+                              <div className="aff-ref-card-plan">
+                                <span className="aff-ref-plan-pill">{ref.currentPlanName}</span>
+                                <span className="aff-cell-sub">
+                                  {formatShortDate(startDateIso)}
+                                  {isPaidRef && maturity.maturesAt && !maturity.matured
+                                    ? ` → ${formatShortDate(maturity.maturesAt)}`
+                                    : ''}
+                                </span>
+                              </div>
+                              <div className="aff-ref-maturity">
+                                {isPaidRef && (
+                                  <>
+                                    <div className="aff-maturity-meta">
+                                      <span>
+                                        <strong className="aff-tabular">{maturity.activeDays}d</strong> {t('of')}{' '}
+                                        <strong className="aff-tabular">{maturity.totalDays}d</strong> {t('active')}
+                                      </span>
+                                      <span className="aff-tabular" style={{ fontWeight: 700, color: maturity.matured ? '#059669' : '#d97706' }}>
+                                        {maturity.matured ? '100%' : `${pct}%`}
+                                      </span>
+                                    </div>
+                                    <div className="aff-maturity-track" aria-hidden="true">
+                                      <div
+                                        className={`aff-maturity-fill${maturity.matured ? ' is-matured' : ''}`}
+                                        style={{ width: `${maturity.matured ? 100 : pct}%` }}
+                                      />
+                                    </div>
+                                  </>
+                                )}
+                                <div className="aff-ref-maturity-row">
+                                  {isPaidRef ? (
+                                    maturity.matured ? (
+                                      <span className="aff-status-badge aff-status--approved" style={{ fontSize: 10.5 }}>
+                                        {t('Matured / Eligible')}
+                                      </span>
+                                    ) : (
+                                      <span className="aff-status-badge aff-status--pending" style={{ fontSize: 10.5 }}>
+                                        {maturity.remainingDays} {t('days left')}
+                                      </span>
+                                    )
+                                  ) : (
+                                    <span style={{ fontSize: 11, color: 'var(--aff-muted)' }}>
+                                      {t('Awaiting first payment')} · {maturity.activeDays}d
+                                    </span>
+                                  )}
+                                  <span className="aff-tabular" style={{ fontSize: 11.5 }}>
+                                    {formatUsd(ref.totalGrossUsd)} ({t('Comm')}: <strong style={{ color: '#059669' }}>{formatUsd(ref.totalCommissionUsd)}</strong>)
+                                  </span>
                                 </div>
                               </div>
                             </div>

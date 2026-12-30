@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, MotionConfig } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { ConsolidatedHorizontalBars } from '../../landing/white-label/WhiteLabelJourney';
 import type { OfficialLandingCopy } from '../locales';
 import { spring } from './commerceMotion';
 
-export function OfficialArchitecture({ copy, labels }: {
+export const OfficialArchitecture = memo(function OfficialArchitecture({ copy, labels }: {
   copy: ComponentProps<typeof ConsolidatedHorizontalBars>['copy'];
   labels: OfficialLandingCopy['architectureTabs'];
 }) {
@@ -33,14 +33,12 @@ export function OfficialArchitecture({ copy, labels }: {
   }, [localized]);
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div ref={root} className="olp-architecture">
-        <ConsolidatedHorizontalBars copy={localized} />
-        {tab && createPortal(
-          <motion.span aria-hidden className="olp-tab-underline" layoutId="olp-architecture-line" transition={spring} />,
-          tab, tab.id,
-        )}
-      </div>
-    </MotionConfig>
+    <div ref={root} className="olp-architecture">
+      <ConsolidatedHorizontalBars copy={localized} />
+      {tab && createPortal(
+        <motion.span aria-hidden className="olp-tab-underline" layoutId="olp-architecture-line" transition={spring} />,
+        tab, tab.id,
+      )}
+    </div>
   );
-}
+});

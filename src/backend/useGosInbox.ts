@@ -8,7 +8,7 @@ import { GosApiError } from './gosTransport';
 import { lastCustomerMessageAt } from '../../functions/meta-messaging-window.js';
 import { store, type RootState } from '../store';
 import { useKeepAliveTabActive } from '../components/layout/keepAliveActivity';
-import type { Attachment, Conversation, InboxLiveAction, InboxMessageButton } from '../pages/inbox/inboxData';
+import type { Attachment, Conversation, HandlingHistoryItem, HandlingMode, InboxLiveAction, InboxMessageButton } from '../pages/inbox/inboxData';
 
 const mirroredThreadFingerprints = new Map<string, string>();
 
@@ -155,8 +155,31 @@ function mediaAttachment(message: ApiRecord): Attachment {
 export function normalizeConversation(row: ApiRecord, messages: ApiRecord[] = row.messages ?? []): Conversation {
   const name = row.customer_name || row.name || 'Customer';
   const aiState = String(row.ai_state || row.status || 'paused');
-  const aiPaused = Boolean(row.ai_paused) || aiState === 'human_takeover';
-  const takenOver = aiPaused || aiState === 'handoff';
+  const aiPaused = Boolean(row.ai_paused);
+  const rawMode = String(row.handling_mode || '');
+  const handlingMode: HandlingMode =
+    rawMode === 'ai_handling' || rawMode === 'human_handling' || rawMode === 'ai_paused'
+      ? rawMode
+      : aiState === 'human_takeover' || aiState === 'handoff'
+        ? 'human_handling'
+        : aiPaused || aiState === 'opted_out'
+          ? 'ai_paused'
+          : 'ai_handling';
+  const handlingHistory: HandlingHistoryItem[] = Array.isArray(row.handling_history)
+    ? row.handling_history
+        .filter((h): h is Record<string, unknown> => Boolean(h && typeof h === 'object'))
+        .map(h => ({
+          id: String(h.id || `${row.id}-${h.created_at || Math.random()}`),
+          action: String(h.action || 'ai_started'),
+          from_mode: h.from_mode === 'ai_handling' || h.from_mode === 'human_handling' || h.from_mode === 'ai_paused' ? h.from_mode : null,
+          to_mode: h.to_mode === 'ai_handling' || h.to_mode === 'human_handling' || h.to_mode === 'ai_paused' ? h.to_mode : handlingMode,
+          actor_type: h.actor_type === 'human' || h.actor_type === 'ai' || h.actor_type === 'system' ? h.actor_type : undefined,
+          actor_uid: typeof h.actor_uid === 'string' ? h.actor_uid : null,
+          actor_name: typeof h.actor_name === 'string' ? h.actor_name : null,
+          reason: typeof h.reason === 'string' ? h.reason : null,
+          created_at: String(h.created_at || row.updated_at || new Date().toISOString()),
+        }))
+    : [];
   const rawPreview = row.last_message?.body || row.last_message_body || (typeof row.last_message === 'string' ? row.last_message : '') || messages.at(-1)?.body || '';
   return {
     id: row.id, name, initials: name.split(/\s+/).slice(0, 2).map((v: string) => v[0]).join(''),
@@ -170,10 +193,17 @@ export function normalizeConversation(row: ApiRecord, messages: ApiRecord[] = ro
     tags: [], stage: row.stage || '', source: row.channel || '', phone: row.phone || '', email: row.email || '',
     location: '', assignee: row.assignee || '',
     aiState,
+    handlingMode,
+    handlingVersion: typeof row.handling_version === 'number' ? row.handling_version : 1,
+    handledByUid: typeof row.handled_by_uid === 'string' ? row.handled_by_uid : null,
+    handledByName: typeof row.handled_by_name === 'string' ? row.handled_by_name : null,
+    takenOverAt: typeof row.taken_over_at === 'string' ? row.taken_over_at : null,
+    handlingHistory,
+    assistantName: typeof row.assistant_name === 'string' && row.assistant_name.trim() ? row.assistant_name.trim() : undefined,
     lastAction: normalizeAction(row.last_action),
-    aiAutoReply: !aiPaused && aiState !== 'handoff' && aiState !== 'paused',
-    takenOver,
-    followUp: !aiPaused && aiState !== 'paused', followUpRules: [true, true, true], starred: false, activity: [],
+    aiAutoReply: handlingMode === 'ai_handling',
+    takenOver: handlingMode === 'human_handling',
+    followUp: handlingMode === 'ai_handling', followUpRules: [true, true, true], starred: false, activity: [],
     messages: messages.map(message => ({
       id: message.id,
       // A media label such as "[Image]" only stands in for the file; hide it once the file is there.
@@ -181,6 +211,7 @@ export function normalizeConversation(row: ApiRecord, messages: ApiRecord[] = ro
       ...(message.media?.url ? { attachments: [mediaAttachment(message)] } : {}),
       time: message.created_at || '',
       sender: ['agent', 'owner'].includes(String(message.actor || '')) ? 'agent' : message.role === 'assistant' || ['ai', 'assistant'].includes(message.sender) || ['ai', 'assistant'].includes(message.sender_type) || message.direction === 'outbound' ? 'ai' : 'customer',
+      actorName: typeof message.actor_name === 'string' && message.actor_name.trim() ? message.actor_name.trim() : undefined,
       citationsCount: Array.isArray(message.citations) ? message.citations.length : 0,
       action: normalizeAction(message.action),
       buttons: normalizeButtons(message.buttons),
@@ -219,6 +250,7 @@ function mergeConversationWithCachedDetail(scope: string, conv: Conversation): C
   return {
     ...conv,
     messages: cached.messages,
+    ...(cached.handlingHistory.length > conv.handlingHistory.length ? { handlingHistory: cached.handlingHistory } : {}),
     ...(cached.lastInboundAt && !conv.lastInboundAt ? { lastInboundAt: cached.lastInboundAt } : {}),
   };
 }
@@ -303,6 +335,9 @@ function conversationsSignature(list: Conversation[]): string {
         c.preview,
         c.unread,
         c.aiState,
+        c.handlingMode,
+        c.handlingVersion ?? 0,
+        c.handlingHistory?.length ?? 0,
         c.takenOver ? 1 : 0,
         c.assignee,
         c.messages?.length ?? 0,

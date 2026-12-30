@@ -1,9 +1,9 @@
 /**
- * Records a call in the salesperson's browser and sends it in small parts, so a page that closes loses only the last
+ * Records a call in the salesperson's browser, or a call with the AI assistant in the visitor's, and sends it in small parts, so a page that closes loses only the last
  * seconds. It has a picture when the account wants that and the visitor's page said so. It also notes who talks when. When the account wants text, every
  * turn is sent by itself too: that is how each line of the text knows who said it.
  */
-import { askRecording, type Side } from './desk';
+import type { Side } from './desk';
 import { refusal } from './liveApi';
 import { MeetingPicture, type Scene } from './meetingPicture';
 import { SoundMix } from './soundMix';
@@ -23,6 +23,8 @@ const FILM_BITS = 600_000;
 
 type Turn = { who: Side; at: number; to: number; sound: Blob | null };
 type Part = { sound: Blob; seconds: number; turns: Promise<Turn>[]; last: boolean };
+/** How this browser reaches the server: as a salesperson, or as the visitor of this one call. */
+export type RecordAsk = <T>(act: 'start' | 'image' | 'part', data: object) => Promise<T>;
 /** `film`: it records sound and picture. `on`: only the sound. */
 export type RecorderState = 'on' | 'film' | 'done' | 'failed';
 export const isRecording = (state: string) => state === 'on' || state === 'film';
@@ -118,11 +120,11 @@ export class CallRecorder {
   private sending: Promise<void> | null = null;
   private stopListening: () => void = () => undefined;
   private over: 'stopped' | 'cancelled' | '' = '';
-  private readonly callId: string;
   private readonly changed: (state: RecorderState) => void;
+  private readonly ask: RecordAsk;
 
-  constructor(callId: string, scene: Scene, changed: (state: RecorderState) => void) {
-    this.callId = callId;
+  constructor(scene: Scene, changed: (state: RecorderState) => void, ask: RecordAsk) {
+    this.ask = ask;
     this.scene = scene;
     this.changed = changed;
     void this.start();
@@ -144,7 +146,7 @@ export class CallRecorder {
   /** The server first, because a page may not always read a file from Media Storage by itself. */
   private readonly imageOf = async (url: string) => {
     try {
-      const { type, image } = await askRecording<{ type: string; image: string }>('image', this.callId, { url });
+      const { type, image } = await this.ask<{ type: string; image: string }>('image', { url });
       return new Blob([Uint8Array.from(atob(image), letter => letter.charCodeAt(0))], { type });
     } catch { return (await fetch(url)).blob(); }
   };
@@ -152,7 +154,7 @@ export class CallRecorder {
   private async start() {
     if (!this.type) return this.changed('failed');
     try {
-      const answer = await askRecording<{ take: number; at: number; text: boolean; picture: 'none' | 'team' | 'all' }>('start', this.callId, { type: this.type.split(';')[0], ...(this.film ? { film: this.film.split(';')[0] } : {}) }), filmed = answer.picture !== 'none';
+      const answer = await this.ask<{ take: number; at: number; text: boolean; picture: 'none' | 'team' | 'all' }>('start', { type: this.type.split(';')[0], ...(this.film ? { film: this.film.split(';')[0] } : {}) }), filmed = answer.picture !== 'none';
       if (this.over) return;
       const mix = this.mix = new SoundMix(name => this.ears?.[name === 'them' ? 'them' : 'us'].input ?? null), found = (turn: Promise<Turn>) => { this.turns.push(turn); };
       this.ears = { us: new Ear(mix.context, 'us', this.type, answer.text, found), them: new Ear(mix.context, 'them', this.type, answer.text, found) };
@@ -194,7 +196,7 @@ export class CallRecorder {
     for (let part = this.queue[0], tries = 0; part && this.over !== 'cancelled'; part = this.queue[0]) {
       try {
         const turns = await Promise.all((await Promise.all(part.turns)).map(async ({ sound, ...turn }) => ({ ...turn, ...(sound ? { sound: await base64(sound) } : {}) })));
-        await askRecording('part', this.callId, { take: this.take, n: this.number, sound: await base64(part.sound), seconds: part.seconds, turns, ...(part.last ? { last: true } : {}) });
+        await this.ask('part', { take: this.take, n: this.number, sound: await base64(part.sound), seconds: part.seconds, turns, ...(part.last ? { last: true } : {}) });
         this.queue.shift();
         this.number += 1;
         tries = 0;

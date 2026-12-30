@@ -7,7 +7,8 @@ import { CallChat } from './CallChat';
 import { useChatTranslation } from './chatTranslation';
 import { HostSession, type HostView } from './callSession';
 import { openHost, randomKey, sendMessage, showToVisitor, watchMessages, type ChatMessage, type Shown } from './callStore';
-import { askDesk, blanksIn, bookingLink, isFile, pictureAhead, rememberDevice, shownFrom, slidesOf, watchDeskCall, type CallRecord, type DeskSettings, type FolderItem } from './desk';
+import { BookingProgress } from './BookingFrame';
+import { askDesk, blanksIn, isFile, pictureAhead, rememberDevice, shownFrom, slidesOf, watchDeskCall, type CallRecord, type DeskSettings, type FolderItem } from './desk';
 import { agreementsOf, cameraError, deskError, money, sourceName, visitorName } from './deskText';
 import { useCopy } from './copy';
 import { Icon3D } from './Icon3D';
@@ -62,7 +63,7 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
   const translation = useChatTranslation(messages, 'host', call?.translate, askTranslation);
   const manager = useManager(call, over, media, view?.remote ?? null), { team } = manager;
   const name = call ? visitorName(call, t) : t('Visitor', 'الزائر'), joined = team?.mode === 'join' ? team : null, [font] = useState(() => getComputedStyle(document.body).fontFamily || 'sans-serif');
-  const { recording, stop: stopRecording } = useCallRecorder(callId, call?.record, over, { us: media, them: view?.remote ?? null, team: joined ? manager.stream : null }, {
+  const { recording, stop: stopRecording } = useCallRecorder(callId, call?.recordTeam === false ? undefined : call?.record, over, { us: media, them: view?.remote ?? null, team: joined ? manager.stream : null }, {
     show, screen, people: [
       { who: 'us', name: call?.repName || t('Salesperson', 'موظف المبيعات'), stream: media }, ...(joined ? [{ who: 'team' as const, name: joined.name, stream: manager.cameraOff ? null : manager.stream }] : []),
       { who: 'them', name, stream: view?.remoteCamera ? view.remote : null },
@@ -150,7 +151,7 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
   }, []);
   const present = (next: Shown) => { if (sharing.current) stopScreen(); put(next); };
   // The customer moves on in the pipeline when an offer, a payment page or a calendar reaches their screen.
-  const note = (what: 'offer' | 'sent', title: string) => void askDesk('shown', { callId, what, title: title.slice(0, 120) }).catch(() => undefined);
+  const note = (what: 'offer' | 'sent', title: string, calendar = false) => void askDesk('shown', { callId, what, title: title.slice(0, 120), calendar }).catch(() => undefined);
   const presentItem = (item: FolderItem) => { present(shownFrom(item, desk, deskId)); if (item.kind === 'offer') note(item.productId || item.url ? 'sent' : 'offer', item.title); };
   // The server writes this customer's own copy first. What it returns is the only thing the salesperson can show.
   const presentAgreement = async (item: FolderItem, customer: string, price: string) => { const sent = await sendAgreement(callId, item, customer, price); present({ kind: 'agreement', ...sent }); };
@@ -235,7 +236,7 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
             {isShowing(show) && <button type="button" className="sac-secondary" onClick={() => present({})}><StopCircle size={16} />{show.screen ? t('Stop sharing', 'إيقاف المشاركة') : t('Hide it', 'إخفاء')}</button>}
           </div>
           <div className="sdk-board-body" data-empty={!isShowing(show)}>
-            {isShowing(show) ? <SharedView show={show} screen={screen} hostName={t('You', 'أنت')} agreement={show.id && <TeamAgreement key={show.id} id={show.id} status={onScreen?.status} />} /> : view?.remote && view.remoteCamera ? <StreamVideo stream={view.remote} muted className="sdk-big" /> : <p>{phase === 'live' ? t('Their camera is off', 'كاميرا الزائر مغلقة') : status}</p>}
+            {isShowing(show) ? <SharedView show={show} screen={screen} hostName={t('You', 'أنت')} booking={<BookingProgress call={call ?? null} />} agreement={show.id && <TeamAgreement key={show.id} id={show.id} status={onScreen?.status} />} /> : view?.remote && view.remoteCamera ? <StreamVideo stream={view.remote} muted className="sdk-big" /> : <p>{phase === 'live' ? t('Their camera is off', 'كاميرا الزائر مغلقة') : status}</p>}
           </div>
           {slides.length > 0 && !show.screen && <div className="sdk-slides">
             <button type="button" className="sac-secondary" disabled={slideAt <= 0} onClick={() => present(shownFrom(slides[slideAt - 1], desk, deskId))}><ArrowLeft size={16} className="slv-flip" />{t('Back', 'السابق')}</button>
@@ -260,7 +261,7 @@ export function CallRoom({ callId, media, shown = {}, deskId, desk, small, onSma
           </div>
           {canShareScreen && !show.screen && <button type="button" className="sac-primary sdk-wide" onClick={() => void shareScreen()}><MonitorUp size={17} />{t('Share my screen', 'مشاركة شاشتي')}</button>}
           {files.length > 0 && show.kind !== 'folder' && <button type="button" className="sac-secondary sdk-wide" onClick={() => present({ kind: 'folder', title: '', files: files.map(({ id, kind, title, url }) => ({ id, kind, title, url })) })}><FolderOpen size={17} />{t('Share the folder', 'مشاركة المجلد')}</button>}
-          {booking && <button type="button" className="sac-secondary sdk-wide" onClick={() => { present({ kind: 'link', title: t('Pick a time', 'اختر موعدًا'), url: bookingLink(booking), button: t('Open the calendar', 'افتح التقويم') }); note('sent', t('Pick a time', 'اختر موعدًا')); }}><CalendarDays size={17} />{t('Send the calendar', 'أرسل التقويم')}</button>}
+          {booking && <button type="button" className="sac-secondary sdk-wide" onClick={() => { present({ kind: 'booking', title: t('Pick a time', 'اختر موعدًا'), slug: booking, visitor: { name: call?.visitor.name ?? '', phone: call?.visitor.phone ?? '', email: call?.visitor.email ?? '' } }); note('sent', t('Pick a time', 'اختر موعدًا'), true); }}><CalendarDays size={17} />{t('Send the calendar', 'أرسل التقويم')}</button>}
           {asked ? <div className="sdk-ask" role="alertdialog" aria-label={t('End the call?', 'إنهاء المكالمة؟')}><b>{t('End the call?', 'إنهاء المكالمة؟')}</b><button type="button" className="sdk-end" autoFocus onClick={() => void finish()}>{t('End call', 'إنهاء المكالمة')}</button><button type="button" className="sac-secondary" onClick={() => setAsked(false)}>{t('Stay', 'البقاء')}</button></div>
             : <button type="button" className="sdk-end sdk-wide" disabled={ending} onClick={() => setAsked(true)}>{ending ? <Loader2 size={17} className="sac-spin" /> : <PhoneOff size={17} />}{t('End the call', 'إنهاء المكالمة')}</button>}
         </aside>

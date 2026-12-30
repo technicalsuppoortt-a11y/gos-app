@@ -1,8 +1,15 @@
 import { stripCalendarAutomation } from '../../functions/booking-automation.js';
 import { encodeFirestoreValue } from './firestoreCodec';
 import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, setDoc, where } from 'firebase/firestore';
-import { db, callBackend, backendError } from './firebase';
+import { auth, db, callBackend, backendError } from './firebase';
 import type { Asset, Domain } from '../pages/asset-model';
+
+async function authJsonHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = await auth.currentUser?.getIdToken().catch(() => '');
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
 
 export const SITE_DOMAINS = 'site_domains';
 export const PUBLISHED_SITES = 'published_sites';
@@ -167,12 +174,22 @@ export async function verifySiteDomain(
     });
     return res;
   } catch (err: any) {
+    if (err?.code === 'functions/permission-denied' || err?.code === 'permission-denied') {
+      return {
+        ok: false,
+        host: clean,
+        matched: false,
+        status: 'pending',
+        ssl: 'Not configured',
+        error: backendError(err)
+      };
+    }
     // If callable fails (e.g. CORS or network in local preview), try HTTP API endpoint
     try {
       const apiEndpoint = import.meta.env.VITE_VERIFY_DOMAIN_ENDPOINT || '/api/sites/verify-domain';
       const response = await fetch(apiEndpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await authJsonHeaders(),
         body: JSON.stringify({ host: clean, ...extra })
       });
       if (response.ok) {
@@ -219,7 +236,7 @@ export async function disconnectSiteDomain(
     try {
       await fetch('/api/sites/verify-domain', {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await authJsonHeaders(),
         body: JSON.stringify({ host: clean, ...extra })
       });
     } catch {}
@@ -306,7 +323,7 @@ export async function deleteSiteDomain(
     try {
       await fetch('/api/sites/verify-domain?action=delete', {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await authJsonHeaders(),
         body: JSON.stringify({ host: clean, delete: true, ...extra })
       });
     } catch {}

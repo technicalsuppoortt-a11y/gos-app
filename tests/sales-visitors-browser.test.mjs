@@ -55,19 +55,19 @@ try {
     await page.reload(); await page.wait(60_000); assert.equal(page.told.length, 1, 'the next page of this visit does not ask again'); await page.close();
   });
   await step('a manager switches both on, for the pages they choose', async () => {
-    boss = await office.open(`${dashboard}?as=omar&tab=settings`); rep = await office.open(`${dashboard}?as=sara`); assert.equal(await rep.getByText('On your pages now').count(), 0);
+    boss = await office.open(`${dashboard}?as=omar&tab=settings&part=visitors`); rep = await office.open(`${dashboard}?as=sara`); assert.equal(await rep.getByText('On your pages now').count(), 0);
     await boss.getByRole('switch', { name: 'Show who is on your pages now' }).click(); await boss.getByRole('switch', { name: 'Quiet button "Someone is free now"' }).click();
-    await boss.getByLabel('Only on these pages, one address on each line').fill('/start\n\n/plain-site '); await boss.getByText('Visitors on your pages').scrollIntoViewIfNeeded(); await office.shot(boss, 'f1-settings-en');
+    await boss.getByLabel('Only on these pages, one address on each line').fill('/start\n\n/plain-site '); await boss.getByRole('heading', { name: 'Visitors on your pages' }).scrollIntoViewIfNeeded(); await office.shot(boss, 'f1-settings-en');
     await boss.getByRole('button', { name: 'Save settings' }).click(); await boss.getByText('Saved', { exact: true }).waitFor();
     const { visitors, nudge } = (await desk.get()).data(); assert.deepEqual([visitors, nudge], [{ on: true }, { on: true, pages: ['/start', '/plain-site'] }]);
-    await rep.getByRole('heading', { name: 'On your pages now' }).waitFor(); await rep.getByText('Nobody is on your pages at this moment.').waitFor();
+    await rep.getByRole('heading', { name: 'On your pages now' }).waitFor(); await rep.getByText('Nobody at this moment').waitFor();
   });
   await step('the team sees which page is open, and it goes away when the page is closed', async () => {
     const page = await visit('/start?email=mona@example.com'), other = await visit('/last'); await page.wait(3000); await other.wait(3000);
-    await rep.getByText('People: 2').waitFor(); const host = new URL(site.origin).host; await rep.getByText(`${host}/start`, { exact: true }).waitFor(); await rep.getByText('Prices', { exact: true }).waitFor(); await rep.getByText('Last step', { exact: true }).waitFor();
-    assert.equal((await rep.locator('.sdk-here').innerText()).includes('mona'), false); await rep.locator('.sdk-here').scrollIntoViewIfNeeded(); await office.shot(rep, 'f2-visitors-en');
-    await other.goto('about:blank'); await rep.getByText('People: 1').waitFor(); await other.close();
-    await page.goto('about:blank'); await rep.getByText('Nobody is on your pages at this moment.').waitFor(); await page.close();
+    await rep.getByText('People looking now: 2').waitFor(); await rep.locator('.sdk-here').scrollIntoViewIfNeeded(); await office.shot(rep, 'f2-visitors-card-en'); await rep.getByRole('button', { name: 'Show the pages' }).click(); const host = new URL(site.origin).host; await rep.getByText(`${host}/start`, { exact: true }).waitFor(); await rep.getByText('Prices', { exact: true }).waitFor(); await rep.getByText('Last step', { exact: true }).waitFor();
+    assert.equal((await rep.locator('.sdk-here').innerText()).includes('mona'), false); await office.shot(rep, 'f2-visitors-en'); await rep.getByRole('dialog', { name: 'On your pages now' }).getByRole('button', { name: 'Close' }).click();
+    await other.goto('about:blank'); await rep.getByText('People looking now: 1').waitFor(); await other.close();
+    await page.goto('about:blank'); await rep.getByText('Nobody at this moment').waitFor(); await page.close();
   });
   await step('after half a minute the button comes, once a visit, and never while they type or pay', async () => {
     const page = await visit('/start'); await page.wait(25_000); assert.equal(await quiet(page).count(), 0, 'not in the first half minute');
@@ -89,7 +89,7 @@ try {
   });
   await step('the same button on another website, with the copied code', async () => {
     const page = await visit('/plain-site', { phone: false }), bubble = page.getByRole('link', { name: 'Someone is free now' }); await page.getByRole('link', { name: 'Talk to us now' }).waitFor(); await page.wait(3000);
-    await rep.getByText('Shoes and more').waitFor(); await page.getByLabel('Search').click(); await page.wait(35_000); assert.equal(await bubble.count(), 0); await page.getByLabel('Search').blur(); await page.wait(10_000); await bubble.waitFor();
+    const list = rep.getByRole('button', { name: 'Show the pages' }); if (await list.isVisible()) await list.click(); await rep.getByText('Shoes and more').waitFor(); await rep.keyboard.press('Escape'); await page.getByLabel('Search').click(); await page.wait(35_000); assert.equal(await bubble.count(), 0); await page.getByLabel('Search').blur(); await page.wait(10_000); await bubble.waitFor();
     const [low, high] = [await page.getByRole('link', { name: 'Talk to us now' }).boundingBox(), await bubble.boundingBox()]; assert.ok(high.y + high.height <= low.y, 'they do not cover each other'); await site.shot(page, 'f5-other-website');
     await page.getByRole('button', { name: 'Close' }).click(); assert.equal(await bubble.count(), 0); await page.said({ did: 'closed' }, 'the count'); await page.close();
     const phone = await visit('/plain-site'); await phone.wait(35_000); await phone.getByRole('link', { name: 'Someone is free now' }).waitFor(); assert.ok(await narrow(phone)); await phone.close();
@@ -113,7 +113,7 @@ try {
     return { translate: async text => words[text] ?? targetLanguage + ': ' + text }; } };`;
   const none = 'Object.defineProperty(window, "Translator", { value: undefined, configurable: true });';
   const call = async (lang, script, options = {}) => {
-    await rep.goto(`${office.origin}${dashboard}?as=sara`); await rep.getByRole('button', { name: /Start taking calls/ }).or(rep.getByText('You are taking calls')).first().waitFor(); if (await rep.getByRole('button', { name: /Start taking calls/ }).count()) await rep.getByRole('button', { name: /Start taking calls/ }).click(); await rep.getByText('You are taking calls').waitFor();
+    await rep.goto(`${office.origin}${dashboard}?as=sara`); await rep.getByRole('radio', { name: 'Available', exact: true }).or(rep.getByText('You are taking calls')).first().waitFor(); if (await rep.getByRole('radio', { name: 'Available', exact: true }).count()) await rep.getByRole('radio', { name: 'Available', exact: true }).click(); await rep.getByText('You are taking calls').waitFor();
     const page = await office.open('/live/nobody-here', { phone: true, ...options }); await page.addInitScript(script); await page.goto(`${office.origin}/live/${encodeURIComponent(slug)}?lang=${lang}`); return page;
   };
   const answer = async page => { await page.locator('.slv-cta').click(); await rep.getByRole('button', { name: 'Answer with camera' }).click(); await office.playing(page, '.slv-remote'); };
@@ -132,7 +132,7 @@ try {
     assert.equal(openai.written.length, 0, 'the platform\'s AI was not asked'); await finish(visitor);
   });
   await step('on a phone the platform\'s AI does it, when both said yes, and the page says so before the call', async () => {
-    await boss.goto(`${office.origin}${dashboard}?as=omar&tab=settings`); await boss.getByRole('switch', { name: 'Translate on phones and other browsers too' }).click(); await boss.getByText('Chat in two languages').scrollIntoViewIfNeeded(); await office.shot(boss, 'f9-settings-translate');
+    await boss.goto(`${office.origin}${dashboard}?as=omar&tab=settings&part=chat`); await boss.getByRole('switch', { name: 'Translate on phones and other browsers too' }).click(); await boss.getByRole('heading', { name: 'Chat in two languages' }).scrollIntoViewIfNeeded(); await office.shot(boss, 'f9-settings-translate');
     await boss.getByRole('button', { name: 'Save settings' }).click(); await boss.getByText('Saved', { exact: true }).waitFor(); assert.deepEqual((await desk.get()).data().translate, { on: true });
     openai.writes = asked => ({ text: { 'Wat kost het voor 3 pagina\'s?': 'How much does it cost for 3 pages?', 'It costs 1,500 EUR for 3 pages': 'Het kost 1.500 EUR voor 3 pagina\'s' }[asked.input] ?? 'x' });
     await rep.addInitScript(none); visitor = await call('nl', none); await visitor.getByText(/OpenAI/).first().waitFor(); await office.shot(visitor, 'f10-page-nl'); await answer(visitor);
@@ -158,9 +158,9 @@ try {
   await step('every new screen in four languages, on a phone and in the dark', async () => {
     const crowd = desk.collection('visitors'); for (let at = 0; at < 11; at += 1) await crowd.doc(`made-${at}`).set({ page: `shop.example.com/${['prices', 'courses/excel', 'about'][at % 3]}`, title: ['أسعار تصميم المواقع', 'Excel course', 'Über uns'][at % 3], since: new Date(Date.now() - at * 150_000), seen: new Date(Date.now() + 60_000) });
     for (const [lang, phone, dark] of [['ar', false, false], ['ar', true, true], ['nl', true, false], ['de', true, false], ['de', false, true]]) for (const [tab, target] of [['desk', '.sdk-here'], ['settings', '.sac-card:has(textarea[placeholder="/prices"])'], ['folder', '.sdk-rows']]) {
-      const page = await office.open(`${dashboard}?as=omar&lang=${lang}&tab=${tab}`, { phone }); if (dark) await page.evaluate(() => document.documentElement.classList.add('dark'));
+      const page = await office.open(`${dashboard}?as=omar&lang=${lang}&tab=${tab}&part=visitors`, { phone }); if (dark) await page.evaluate(() => document.documentElement.classList.add('dark'));
       await page.locator(target).first().waitFor(); await page.locator(target).first().scrollIntoViewIfNeeded(); await office.shot(page, `f14-${tab}-${lang}${phone ? '-phone' : ''}${dark ? '-dark' : ''}`);
-      assert.ok(await narrow(page), `${tab} ${lang} is wider than the screen`); if (tab === 'desk') assert.equal(await page.locator('.sdk-here li').count(), 8); await page.close();
+      assert.ok(await narrow(page), `${tab} ${lang} is wider than the screen`); if (tab === 'desk') { await page.locator('.sdk-here .sac-secondary').click(); await page.locator('[role=dialog] .sdk-rows li').nth(10).waitFor(); await office.shot(page, `f14-pages-${lang}${phone ? '-phone' : ''}${dark ? '-dark' : ''}`); assert.ok(await narrow(page), `the list in ${lang} is wider than the screen`); } await page.close();
     }
   });
   assert.deepEqual([...site.errors, ...office.errors], []);

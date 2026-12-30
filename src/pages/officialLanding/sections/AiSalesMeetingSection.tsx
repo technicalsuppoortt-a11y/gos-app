@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight, Check, Maximize2, Mic, MicOff, Minimize2, MoreHorizontal, MousePointer2,
@@ -30,7 +30,7 @@ function EntryFlow({ copy, playing, onJoin }: { copy: Copy; playing: boolean; on
       <div className="ai-entry ai-layer">
         <motion.div className="ai-ad" {...drift(playing, 0)}>
           <b><MetaInfinityMark size={17} />{copy.adCampaignTitle}</b>
-          <img src={roomPhoto} alt="" loading="lazy" decoding="async" />
+          <img src={roomPhoto} alt="" width={960} height={540} loading="lazy" decoding="async" />
           <motion.button type="button" onClick={onJoin}
             animate={{ scale: playing ? [1, 1, 0.94, 1, 1] : 1 }}
             transition={{ duration: cycle, times: [0, 0.17, 0.21, 0.26, 1], repeat: playing ? Infinity : 0 }}>
@@ -95,7 +95,7 @@ function Participants({ copy, playing, micOn, camOn }: {
     <div className="ai-videos">
       <div className="ai-video">
         {camOn ? <>
-          <img src={sellerPhoto} alt="" loading="lazy" decoding="async" />
+          <img src={sellerPhoto} alt="" width={682} height={640} loading="lazy" decoding="async" />
           {/* The local photo includes the chip and slash. Register the effects to its 682 × 640 canvas. */}
           <svg viewBox="0 0 682 640" className="ai-shimmer" aria-hidden>
             <motion.path d="M523 0 L343 640" stroke="#fff" strokeWidth="5"
@@ -117,7 +117,7 @@ function Participants({ copy, playing, micOn, camOn }: {
         </span>
       </div>
       <div className="ai-video ai-client">
-        <img src={clientPhoto} alt="" loading="lazy" decoding="async" />
+        <img src={clientPhoto} alt="" width={682} height={640} loading="lazy" decoding="async" />
         <span className="ai-name"><UserRound size={12} aria-hidden />{copy.clientLabel}</span>
       </div>
     </div>
@@ -229,7 +229,7 @@ function Meeting({ copy, playing }: { copy: Copy; playing: boolean }) {
   );
 }
 
-export function AiSalesMeetingSection({ copy, onStartNow, onWatchDemo }: {
+export const AiSalesMeetingSection = memo(function AiSalesMeetingSection({ copy, onStartNow, onWatchDemo }: {
   copy: Copy; onStartNow: () => void; onWatchDemo: () => void;
 }) {
   return (
@@ -238,4 +238,4 @@ export function AiSalesMeetingSection({ copy, onStartNow, onWatchDemo }: {
       {playing => <Meeting copy={copy} playing={playing} />}
     </AiShowcase>
   );
-}
+});
