@@ -27,6 +27,61 @@ function bilingual(id: string, category: string, en: Copy, ar: Copy, build: Buil
 const kw = (list: string) => list.split('|')
 
 export const BUILT_IN_TEMPLATES: FlowTemplate[] = [
+  bilingual('booking-confirmation-reminders', 'Bookings', {
+    name: 'Appointment confirmation and reminders', description: 'When an appointment is confirmed: a WhatsApp template goes out, then reminders one day and one hour before. Choose your approved templates first.',
+    title: 'Confirmation not delivered', text: '{{fields.lead_name}} did not get the WhatsApp confirmation for {{fields.booking_date}} {{fields.booking_time}}.',
+  }, {
+    name: 'تأكيد الموعد والتذكير', description: 'أول ما الموعد يتأكد: قالب واتساب يوصل للعميل، وبعدها تذكير قبلها بيوم وقبلها بساعة. اختار قوالبك المعتمدة الأول.',
+    title: 'رسالة التأكيد ما وصلتش', text: '{{fields.lead_name}} ما وصلتوش رسالة تأكيد موعد {{fields.booking_date}} {{fields.booking_time}}.',
+  }, c => graph([{ type: 'booking', event: 'confirmed' }], 'c1', {
+    c1: { type: 'send_template', templateName: '', language: '', mapping: {}, targetId: 'c2', failId: 'c6' },
+    c2: { type: 'wait_until', field: 'booking_at', value: 24, unit: 'hours', direction: 'before', ifPassed: 'skip', targetId: 'c3', pastId: 'c4' },
+    c3: { type: 'send_template', templateName: '', language: '', mapping: {}, targetId: 'c4', failId: 'c4' },
+    c4: { type: 'wait_until', field: 'booking_at', value: 1, unit: 'hours', direction: 'before', ifPassed: 'skip', targetId: 'c5' },
+    c5: { type: 'send_template', templateName: '', language: '', mapping: {} },
+    c6: { type: 'notify_team', recipients: 'all', title: c.title, text: c.text, link: '/dashboard/booking', targetId: 'c2' },
+  })),
+
+  bilingual('qualified-booking', 'Bookings', {
+    name: 'Confirm qualified bookings', description: 'When the booking answers match the conditions set in the calendar: confirm the appointment, tag the lead and email the customer.',
+    subject: 'Your appointment is confirmed', body: 'Hi {{first_name}},\n\nYour appointment is confirmed for {{fields.booking_date}} at {{fields.booking_time}}.',
+    title: 'Booking needs a review', text: 'The appointment of {{fields.lead_name}} could not be confirmed: {{fields.booking_error}}',
+  }, {
+    name: 'تأكيد الحجوزات المؤهلة', description: 'لما إجابات الحجز تطابق شروط الكالندر: يتأكد الموعد، يتحط تصنيف للعميل ويوصله إيميل.',
+    subject: 'تم تأكيد موعدك', body: 'أهلاً {{first_name}}،\n\nتم تأكيد موعدك يوم {{fields.booking_date}} الساعة {{fields.booking_time}}.',
+    title: 'حجز محتاج مراجعة', text: 'موعد {{fields.lead_name}} ما اتأكدش: {{fields.booking_error}}',
+  }, c => graph([{ type: 'booking_answers', result: 'passed' }], 'q1', {
+    q1: { type: 'booking_action', action: 'confirm', bookingRef: 'run', targetId: 'q2', failId: 'q4' },
+    q2: { type: 'crm_action', action: 'add_tag', tag: 'qualified', targetId: 'q3', failId: 'q3' },
+    q3: { type: 'send_email', to: 'contact', subject: c.subject, body: c.body },
+    q4: { type: 'notify_team', recipients: 'all', title: c.title, text: c.text, link: '/dashboard/booking' },
+  })),
+
+  bilingual('canceled-booking-winback', 'Bookings', {
+    name: 'Win back canceled appointments', description: 'When an appointment is canceled: note it in the CRM, tell your team, and send a WhatsApp template an hour later to book again.',
+    note: 'Canceled the appointment of {{fields.booking_date}} {{fields.booking_time}}.', title: 'Appointment canceled', text: '{{fields.lead_name}} canceled {{fields.booking_service}} on {{fields.booking_date}} {{fields.booking_time}}.',
+  }, {
+    name: 'استرجاع المواعيد الملغية', description: 'لما موعد يتلغي: يتسجل في الـCRM، فريقك يعرف، وبعد ساعة يوصل للعميل قالب واتساب يحجز تاني.',
+    note: 'ألغى موعد {{fields.booking_date}} {{fields.booking_time}}.', title: 'موعد اتلغى', text: '{{fields.lead_name}} ألغى {{fields.booking_service}} يوم {{fields.booking_date}} {{fields.booking_time}}.',
+  }, c => graph([{ type: 'booking', event: 'canceled' }], 'x1', {
+    x1: { type: 'crm_action', action: 'add_note', note: c.note, targetId: 'x2', failId: 'x2' },
+    x2: { type: 'notify_team', recipients: 'all', title: c.title, text: c.text, link: '/dashboard/booking', targetId: 'x3', failId: 'x3' },
+    x3: { type: 'smart_delay', value: 1, unit: 'hours', targetId: 'x4' },
+    x4: { type: 'send_template', templateName: '', language: '', mapping: {} },
+  })),
+
+  bilingual('new-crm-lead', 'Lead capture', {
+    name: 'New CRM lead', description: 'When a lead is added to the CRM: tell the team, email the lead, and send a WhatsApp template.',
+    title: 'New lead', text: '{{fields.lead_name}} was added to the CRM.', subject: 'Thanks for your interest', body: 'Hi {{first_name}},\n\nThanks for reaching out. We will contact you shortly.',
+  }, {
+    name: 'عميل جديد في الـCRM', description: 'لما عميل يتضاف في الـCRM: الفريق يعرف، ويوصل للعميل إيميل وقالب واتساب.',
+    title: 'عميل جديد', text: '{{fields.lead_name}} اتضاف في الـCRM.', subject: 'شكراً لاهتمامك', body: 'أهلاً {{first_name}}،\n\nشكراً لتواصلك معانا، هنكلمك قريب.',
+  }, c => graph([{ type: 'crm', event: 'lead_created' }], 'l1', {
+    l1: { type: 'notify_team', recipients: 'all', title: c.title, text: c.text, link: '/dashboard/crm', targetId: 'l2', failId: 'l2' },
+    l2: { type: 'send_email', to: 'contact', subject: c.subject, body: c.body, targetId: 'l3', failId: 'l3' },
+    l3: { type: 'send_template', templateName: '', language: '', mapping: {} },
+  }, { maxRuns: 1 })),
+
   bilingual('welcome-new-leads', 'Lead capture', {
     name: 'Welcome new leads', description: 'Greets the first message, asks for a phone number, labels the contact and tells your team.',
     welcome: 'Hi {{first_name}}! Thanks for reaching out. We usually reply within a few minutes.',

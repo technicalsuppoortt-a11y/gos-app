@@ -1,0 +1,18 @@
+/* Shared by the automation builder and the calendar editor, so it only uses its own classes. */
+.ar-editor { display: grid; gap: 10px; }
+.ar-rule { display: grid; gap: 8px; padding: 10px; border: 1px solid #E4E2EE; border-radius: 10px; background: #FBFAFE; }
+.ar-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ar-line > select, .ar-line > input { flex: 1 1 120px; min-width: 0; }
+.ar-line > input[type="number"] { flex: 0 0 76px; }
+.ar-line > label { font-size: 12px; font-weight: 600; }
+.ar-editor select, .ar-editor input:not([type="checkbox"]) { min-height: 38px; padding: 0 10px; border: 1px solid #CFCBE0; border-radius: 8px; background: #fff; color: #1E1B2E; font: inherit; font-size: 13px; width: 100%; }
+.ar-editor select:focus-visible, .ar-editor input:focus-visible, .ar-editor button:focus-visible { outline: 2px solid #7C3AED; outline-offset: 1px; }
+.ar-options { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.ar-editor label.ar-check.ar-check { display: inline-flex; width: auto; flex-direction: row; align-items: center; gap: 8px; margin: 0; font-size: 12px; font-weight: 500; color: #3F3E55; }
+.ar-editor label.ar-check.ar-check input[type="checkbox"] { flex: none; width: 16px; height: 16px; min-height: 0; padding: 0; margin: 0; accent-color: #7C3AED; }
+.ar-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ar-foot button { border: 0; background: none; padding: 4px; font: inherit; font-size: 12px; font-weight: 600; color: #B42318; cursor: pointer; }
+.ar-add { justify-self: start; padding: 8px 12px; border: 1px solid #DDD6FE; border-radius: 8px; background: #F5F3FF; color: #6D28D9; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.ar-add:disabled { opacity: .5; cursor: default; }
+.ar-hint { font-size: 12px; color: #6B6880; }
+.ar-error { font-size: 12px; color: #B42318; }

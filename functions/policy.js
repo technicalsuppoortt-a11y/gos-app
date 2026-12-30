@@ -26,6 +26,36 @@ export function maySend({ lead, conversation, integration, ai = false }) {
   return { allowed: true };
 }
 
+function bookingConflict(page, booking, existing) {
+  const start = Date.parse(booking.start), duration = Number(booking.duration);
+  const records = existing.filter(row => row.id !== booking.id && row.status !== 'Canceled');
+  const before = (page.bufferBefore ?? page.bufferTime ?? 0) * 60000, after = (page.bufferAfter ?? page.bufferTime ?? 0) * 60000;
+  const overlaps = records.filter(row => start < Date.parse(row.start) + row.duration * 60000 + after && start + duration * 60000 + before > Date.parse(row.start));
+  if (overlaps.some(row => row.calendarId !== booking.calendarId) || overlaps.length >= (page.groupCapacity ?? 1)) return 'This time is already booked. Choose another slot.';
+  return null;
+}
+
+export function bookingPhone({ defaultCountryCode: code }, booking) {
+  if (!/^[1-9][0-9]{0,2}$/.test(code)) return {};
+  const digits = String(booking.whatsapp || booking.phone || booking.customAnswers?.whatsapp || '')
+    .replace(/[٠-٩۰-۹]/g, d => d.charCodeAt(0) % 16)
+    .replace(/[\s().-]/g, '').replace(/^0(?=[1-9])/, code).replace(/^(?:\+|00)/, '');
+  return /^[1-9][0-9]{7,14}$/.test(digits) ? { whatsapp: '+' + digits } : {};
+}
+
+export function staffBookingDecision(page, booking, existing, previous, now = Date.now()) {
+  if (booking.status === 'Canceled') return { status: 'Canceled' };
+  const sameCalendar = previous?.calendarId === booking.calendarId;
+  const unchanged = sameCalendar && Date.parse(previous.start) === Date.parse(booking.start)
+    && Number(previous.duration) === Number(booking.duration);
+  if (unchanged && (booking.status === 'Confirmed' || previous.status === 'Confirmed')) {
+    const failure = Date.parse(booking.start) < now ? 'This time is in the past.' : bookingConflict(page, booking, existing);
+    return { status: 'Confirmed', failure };
+  }
+  const pending = page.requireApproval || !page.free || (sameCalendar && previous.automationResult?.passed === false);
+  return { status: pending ? 'Pending' : 'Confirmed', failure: validateBooking(page, booking, existing, now) };
+}
+
 export function validateBooking(page, booking, existing, now = Date.now()) {
   const start = Date.parse(booking.start), duration = Number(booking.duration);
   if (!page.active || !Number.isFinite(start) || !Number.isFinite(duration) || duration <= 0 || !(page.durationOptions ?? [page.duration]).includes(duration)) return 'Choose an active calendar and valid duration.';
@@ -42,10 +72,9 @@ export function validateBooking(page, booking, existing, now = Date.now()) {
   const intervals = overrides.length ? overrides : [...(page.availability ?? []).filter(row => row.day === day && row.enabled), ...(page.additionalWeekdayAvailability ?? []).filter(row => weekdayMatches(row.day))];
   if (!intervals.some(row => minute >= time(row.start) && minute + duration <= time(row.end))) return 'This time is outside the configured availability.';
   if ((page.breaks ?? []).some(row => (!row.date || row.date === date) && minute < time(row.end) && minute + duration > time(row.start))) return 'This time overlaps a calendar break.';
+  const conflict = bookingConflict(page, booking, existing);
+  if (conflict) return conflict;
   const records = existing.filter(row => row.id !== booking.id && row.status !== 'Canceled');
-  const before = (page.bufferBefore ?? page.bufferTime ?? 0) * 60000, after = (page.bufferAfter ?? page.bufferTime ?? 0) * 60000;
-  const overlaps = records.filter(row => start < Date.parse(row.start) + row.duration * 60000 + after && start + duration * 60000 + before > Date.parse(row.start));
-  if (overlaps.some(row => row.calendarId !== booking.calendarId) || overlaps.length >= (page.groupCapacity ?? 1)) return 'This time is already booked. Choose another slot.';
   if (records.filter(row => row.calendarId === booking.calendarId && row.date === date).length >= (page.dailyLimit ?? 100)) return 'The daily booking limit has been reached.';
   if (booking.date !== date) return 'The booking date does not match the calendar timezone.';
   return null;

@@ -10,7 +10,7 @@ export const SCOPED_CACHE_PREFIXES = [
   'gos.followup.overview.v1:',
   'gos.agent.config.v1:',
   'gos.automation.flows.v1:',
-  'gos.automation.stats.v1:',
+  'gos.automation.stats.v2:',
   'gos.support.contacts.v2:',
   'gos.support.rooms.v1:',
   'gos-support-contacts:',

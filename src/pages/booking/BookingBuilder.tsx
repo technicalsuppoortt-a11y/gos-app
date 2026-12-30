@@ -5,6 +5,7 @@ import { ColorPicker, Toggle } from './EditorControls';
 import { EditorAvailability } from './EditorAvailability';
 import { EditorBookingForm } from './EditorBookingForm';
 import { validQualificationQuestions } from '../../../functions/booking-qualification.js';
+import { EditorAutomation, calendarAutomationError, validCountryCode } from './EditorAutomation';
 import { EditorNotifications } from './EditorNotifications';
 import { EditorDurations } from './EditorDurations';
 import { BookingSelect } from './BookingSelect';
@@ -27,6 +28,7 @@ import {
   Sparkles,
   Trash2,
   Users,
+  Workflow,
 } from 'lucide-react';
 import type { RootState } from '../../store';
 import { CopyBookingSettingsModal } from './CopyBookingSettingsModal';
@@ -58,13 +60,14 @@ import {
 import type { ReactNode, CSSProperties } from 'react';
 import './booking-editor-reference.css';
 
-type SectionId = 'Page' | 'Availability' | 'Booking form' | 'Notifications' | 'After booking';
+type SectionId = 'Page' | 'Availability' | 'Booking form' | 'Automation' | 'Notifications' | 'After booking';
 type PageSubId = 'details' | 'routing' | 'hosts' | 'location' | 'duration' | 'group';
 
 const tabs: { name: SectionId; icon: typeof FileText }[] = [
   { name: 'Page', icon: FileText },
   { name: 'Availability', icon: CalendarDays },
   { name: 'Booking form', icon: ClipboardList },
+  { name: 'Automation', icon: Workflow },
   { name: 'Notifications', icon: Bell },
   { name: 'After booking', icon: CheckCircle2 },
 ];
@@ -73,6 +76,7 @@ const sectionTitles: Record<SectionId, string> = {
   Page: 'Booking page',
   Availability: 'Availability',
   'Booking form': 'Booking form & questions',
+  Automation: 'Automation',
   Notifications: 'Notifications',
   'After booking': 'After booking',
 };
@@ -306,6 +310,7 @@ export function BookingBuilder({
     Page: false,
     Availability: false,
     'Booking form': false,
+    Automation: false,
     Notifications: false,
     'After booking': false,
   });
@@ -396,6 +401,7 @@ export function BookingBuilder({
           nl: `${activeQuestions.length} velden`,
           de: `${activeQuestions.length} Felder`,
         }),
+    Automation: translateText(draft.automation?.enabled ? 'On' : 'Off'),
     Notifications: t4(uiLang, {
       en: `${enabledWorkflows.length} workflows`,
       ar: `${enabledWorkflows.length} إشعارات`,
@@ -442,6 +448,7 @@ export function BookingBuilder({
           })
         : head;
     })(),
+    Automation: translateText('Check the answers, then confirm and run an automation'),
     Notifications: t4(uiLang, {
       en: `${enabledWorkflows.length} active · Confirmation, reminders & follow-ups`,
       ar: `${enabledWorkflows.length} فعّالة · التأكيد والتذكيرات والمتابعة`,
@@ -597,6 +604,9 @@ export function BookingBuilder({
       (!draft.formSettings.firstNameLabel.trim() || !draft.formSettings.lastNameLabel.trim())
     )
       return fail('Booking form', 'Enter labels for both first and last names.');
+    const automationError = calendarAutomationError(draft);
+    if (automationError) return fail('Automation', automationError);
+    if (!validCountryCode(draft.defaultCountryCode)) return fail('Automation', 'Enter a country code like 20 or 966, without + or zeros.');
     const redirect = draft.templateSettings.redirectUrl || draft.afterBooking.redirectUrl;
     if (draft.templateSettings.postBookingMode === 'custom_url' && !safeHttpUrl(redirect))
       return fail('After booking', 'Enter a valid HTTP(S) redirect URL.');
@@ -1465,6 +1475,16 @@ export function BookingBuilder({
               toggle={() => toggleSection('Booking form')}
             >
               <EditorBookingForm page={draft} change={patch} />
+            </ConfiguratorSection>
+
+            <ConfiguratorSection
+              name="Automation"
+              summary={sectionSummary['Automation']}
+              subtitle={sectionSubtitle['Automation']}
+              expanded={openSections['Automation']}
+              toggle={() => toggleSection('Automation')}
+            >
+              <EditorAutomation page={draft} change={patch} />
             </ConfiguratorSection>
 
             <ConfiguratorSection

@@ -1,3 +1,4 @@
+import { stripCalendarAutomation } from './booking-automation.js';
 import { encodeFirestoreValue } from './firestore-codec.js';
 import { captureForms } from './lead-capture.js';
 import { createHash, randomUUID, randomBytes } from 'node:crypto';
@@ -120,7 +121,7 @@ export async function publishAssetRequest(request, { workspace, db, hosting, app
     return { saved: record.data(), previousHosting: state.data() || null };
   });
   try {
-    const asset = { ...decode(saved), id: assetId };
+    const asset = { ...stripCalendarAutomation(decode(saved)), id: assetId };
     const cleanAppOrigin = new URL(appOrigin).origin;
     const captureToken = randomBytes(32).toString('base64url');
     const analyticsToken = randomBytes(32).toString('base64url');

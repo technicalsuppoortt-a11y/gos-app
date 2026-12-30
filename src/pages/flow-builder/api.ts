@@ -9,7 +9,7 @@ import { graphValidationError } from './graphValidation'
 import { translateText } from '../../i18n/display'
 
 export type FlowListItem = Pick<Flow, 'id' | 'name' | 'status' | 'has_unpublished_changes' | 'updated_at'>
-type FlowStatsMap = Record<string, { sent: number; clicked: number; completed: number }>
+type FlowStatsMap = Record<string, { sent: number; clicked: number; completed: number; message?: boolean }>
 
 const FLOWS_SWR_PREFIX = 'gos.automation.flows.v1:'
 const CHANNELS_SWR_PREFIX = 'gos.ai.channels.v1:'
@@ -148,9 +148,11 @@ async function call<T>(method: string, path: string, body?: unknown, timeoutMs?:
 
 export type SimState = {
   messages: { text?: string; buttons?: { id?: string; title: string; type: string; url?: string }[]; file?: { kind: string; name: string; url: string; caption?: string } }[]
-  run: { state: string; node_id: string | null; waiting_for: string | null; wake_at: string | null } | null
+  run: { step_results?: { node_id: string; ok: boolean; reason: string | null }[]; state: string; node_id: string | null; waiting_for: string | null; wake_at: string | null } | null
   contact: { tags: string[]; fields: Record<string, string> } | null
 }
+
+export type SimEvent = { type: string; calendarId?: string; pipelineId?: string; stageId?: string; tag?: string }
 
 export type ConversationContact = { id: string; first_name: string; tags: string[]; fields: Record<string, string> }
 
@@ -278,10 +280,13 @@ export const api = {
   publish: (id: string) => call<Flow>('POST', `/flows/${encodeURIComponent(id)}/publish`, {}).then(r => { invalidateWarmFlows(); return r }),
   stop: (id: string) => call<Flow>('POST', `/flows/${encodeURIComponent(id)}/stop`, {}).then(r => { invalidateWarmFlows(); return r }),
   stats: (id: string) => fetchFlowStatsDeduplicated(id),
-  simulate: (id: string, session: string, text: string) => call<SimState>('POST', `/flows/${encodeURIComponent(id)}/simulator/messages`, { session, text }),
+  simulate: (id: string, session: string, text: string, failNodes: string[] = []) => call<SimState>('POST', `/flows/${encodeURIComponent(id)}/simulator/messages`, { session, text, failNodes }),
+  /** Starts the draft from a sample calendar or CRM event. Nothing is booked, saved or sent. */
+  simulateEvent: (id: string, session: string, event: SimEvent, variables: Record<string, string>, failNodes: string[] = []) =>
+    call<SimState>('POST', `/flows/${encodeURIComponent(id)}/simulator/events`, { session, event, variables, failNodes }),
   skipDelay: (id: string, session: string) => call<SimState>('POST', `/flows/${encodeURIComponent(id)}/simulator/skip-delay`, { session }),
   /** Sets the test contact's labels/fields, as the inbox does, and fires "contact updated" triggers. */
-  simulateContact: (id: string, session: string, body: { tags?: string[]; fields?: Record<string, string> }) =>
+  simulateContact: (id: string, session: string, body: { tags?: string[]; fields?: Record<string, string>; failNodes?: string[] }) =>
     call<SimState>('POST', `/flows/${encodeURIComponent(id)}/simulator/contact`, { session, ...body }),
   files: () => call<LibraryFile[]>('GET', '/flow-files'),
   uploadFile: (file: File) => { const form = new FormData(); form.append('file', file); return call<LibraryFile>('POST', '/flow-files', form) },

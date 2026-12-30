@@ -89,7 +89,7 @@ async function demoRequest(name: string, data: any): Promise<any> {
     case 'publicBooking': {
       const record = rows('calendars').find(row => row.slug === data.slug) ?? rows('calendars')[0];
       if (!record) throw new Error('Booking page not found.');
-      const { qualificationQuestions, ...page } = record;
+      const { qualificationQuestions, automation: _automation, ...page } = record;
       const rules = qualificationQuestions ?? [];
       if (!validQualificationQuestions(rules)) throw new Error('This booking page has an invalid screening configuration.');
       const screeningQuestions = publicScreeningQuestions(rules);

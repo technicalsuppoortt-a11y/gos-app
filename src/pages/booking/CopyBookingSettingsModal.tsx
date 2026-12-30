@@ -15,6 +15,7 @@ import {
   MapPin,
   Sparkles,
   Users,
+  Workflow,
   X,
 } from 'lucide-react';
 import { useUILanguage, translateText } from '../../i18n/display';
@@ -38,6 +39,7 @@ export type CopyableSectionId =
   | 'group'
   | 'availability'
   | 'form'
+  | 'automation'
   | 'notifications'
   | 'templates'
   | 'after';
@@ -50,6 +52,7 @@ export const SECTION_NAME_TO_COPY_ID: Record<string, CopyableSectionId> = {
   'Group / class': 'group',
   Availability: 'availability',
   'Booking form': 'form',
+  Automation: 'automation',
   Notifications: 'notifications',
   Templates: 'templates',
   'After booking': 'after',
@@ -67,6 +70,7 @@ const COPY_SECTIONS: readonly SectionOption[] = [
   { id: 'hosts', en: 'Hosts', ar: 'المضيفون', icon: Users },
   { id: 'availability', en: 'Availability', ar: 'التوفر والمواعيد', icon: CalendarDays },
   { id: 'form', en: 'Booking form', ar: 'نموذج الحجز', icon: FileText },
+  { id: 'automation', en: 'Automation', ar: 'الأتمتة', icon: Workflow },
   { id: 'notifications', en: 'Notifications', ar: 'الإشعارات', icon: Bell },
   { id: 'after', en: 'After booking', ar: 'بعد الحجز', icon: Check },
   { id: 'location', en: 'Location', ar: 'المكان', icon: MapPin },
@@ -150,6 +154,22 @@ export function applyCopiedBookingSections(
     next.questions = clonedQuestions;
     next.qualificationQuestions = syncQualificationQuestions(clonedQuestions);
     next.formSettings = structuredClone(source.formSettings);
+  }
+
+  if (sections.has('automation')) {
+    if (source.automation) {
+      next.automation = structuredClone(source.automation);
+      // Conditions on questions this page does not have cannot pass, so they are left out.
+      const ids = new Set(next.questions.map(q => q.id));
+      const questions = next.automation.rules.questions.filter(q => ids.has(q.questionId));
+      next.automation.rules = {
+        ...next.automation.rules,
+        questions,
+        ...(next.automation.rules.count ? { count: Math.max(1, Math.min(next.automation.rules.count, questions.length)) } : {}),
+      };
+      if (!questions.length) next.automation.enabled = false;
+    } else delete next.automation;
+    if (source.defaultCountryCode) next.defaultCountryCode = source.defaultCountryCode;
   }
 
   if (sections.has('notifications')) {

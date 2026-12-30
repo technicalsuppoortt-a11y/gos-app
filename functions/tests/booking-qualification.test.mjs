@@ -116,6 +116,64 @@ test('checks current rules inside create, captures disqualified leads as Pending
   assert.deepEqual(rescheduled.booking.qualificationResponses, saved.booking.qualificationResponses);
 });
 
+function automation(mode = 'block') {
+  return {
+    enabled: true, rules: { match: 'all', questions: [{ questionId: 'score', label: 'Score', op: 'gte', value: 5 }] },
+    onFail: { booking: mode, flowId: null }, onPass: { flowId: 'private' },
+  };
+}
+
+test('screening precedes automation, blocked bookings capture leads and reveal no criteria', async t => {
+  const page = { ...calendar, qualificationQuestions: rules, automation: automation() };
+  const { records } = fakeStore(t, page);
+  assert.equal((await call({})).page.automation, undefined);
+  const request = { operation: 'create', booking: { ...booking, customAnswers: { score: '1' }, automationResult: { passed: true } } };
+  assert.equal((await call(request)).qualification.status, 'incomplete');
+  assert.equal(records.size, 0);
+  assert.deepEqual(await call({ ...request, screeningAnswers: eligible }), { qualification: { status: 'ineligible' } });
+  assert.equal(records.has('bookings/request-1'), false);
+  assert.equal([...records.values()].find(row => row.email)?.qualificationStatus, 'Unqualified');
+  const marker = [...records.values()].find(row => row.email).blockedAutomation;
+  assert.equal(marker.calendarId, 'calendar');
+  assert.ok(marker.id);
+  await call({ ...request, screeningAnswers: eligible });
+  assert.notEqual([...records.values()].find(row => row.email).blockedAutomation.id, marker.id);
+  assert.equal([...records.values()].find(row => row.type === 'booking.pending_screening').automationCalendarId, undefined);
+  page.automation.rules.questions = [];
+  await assert.rejects(call({ ...request, screeningAnswers: eligible }), { code: 'failed-precondition' });
+});
+
+test('failed pending decision is private and survives retry, reschedule and cancellation', async t => {
+  const page = { ...calendar, automation: automation('pending') };
+  const { records } = fakeStore(t, page);
+  const request = { operation: 'create', booking: { ...booking, customAnswers: { score: '1' } } };
+  const created = await call(request);
+  assert.equal(created.booking.status, 'Pending');
+  assert.equal(created.booking.automationResult, undefined);
+  const stored = () => records.get('bookings/request-1');
+  const decision = stored().automationResult;
+  assert.ok(Date.parse(decision.evaluatedAt));
+  assert.deepEqual(decision, { passed: false, matched: 0, total: 1, evaluatedAt: decision.evaluatedAt });
+  assert.deepEqual(await call(request), created);
+  assert.equal((await call({ bookingId: booking.id })).bookings[0].automationResult, undefined);
+  page.automation = automation();
+  for (const operation of ['reschedule', 'cancel']) {
+    const result = await call({ operation, booking: { ...booking, customAnswers: { score: '10' }, start: date + 'T13:00:00Z' } });
+    assert.equal(result.booking.status, operation === 'cancel' ? 'Canceled' : 'Pending');
+    assert.equal(result.booking.automationResult, undefined);
+    assert.deepEqual(stored().automationResult, decision);
+  }
+});
+
+for (const overrides of [{}, { requireApproval: true }, { free: false, price: 30, currency: 'USD' }]) {
+  test('passing automation respects normal status ' + JSON.stringify(overrides), async t => {
+    const { records } = fakeStore(t, { ...calendar, ...overrides, automation: automation() });
+    const result = await call({ operation: 'create', booking: { ...booking, customAnswers: { score: '٥' } } });
+    assert.equal(result.booking.status, overrides.requireApproval || overrides.price ? 'Pending' : 'Confirmed');
+    assert.equal(records.get('bookings/request-1').automationResult.passed, true);
+  });
+}
+
 test('legacy calendars still accept a regular booking with no screening payload', async t => {
   fakeStore(t, calendar);
   const availability = await call({});
@@ -124,3 +182,11 @@ test('legacy calendars still accept a regular booking with no screening payload'
   assert.equal(saved.booking.status, 'Confirmed');
   assert.equal(saved.booking.qualificationResponses, undefined);
 });
+
+for (const [code, expected] of [['20', '+201012345678'], [undefined, '01012345678'], ['1234', '01012345678']]) {
+  test('national phone with calendar code ' + code, async t => {
+    const { records } = fakeStore(t, { ...calendar, defaultCountryCode: code });
+    await call({ operation: 'create', booking: { ...booking, whatsapp: '01012345678' } });
+    assert.equal(records.get('bookings/request-1').whatsapp, expected);
+  });
+}
