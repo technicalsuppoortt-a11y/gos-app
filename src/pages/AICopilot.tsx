@@ -40,6 +40,7 @@ import {
   ChevronRight,
   Copy,
   Download,
+  ExternalLink,
   FileText,
   FileUp,
   Globe2,
@@ -53,6 +54,8 @@ import {
   Mic,
   MoreHorizontal,
   Pause,
+  Pencil,
+  Pin,
   Play,
   Plus,
   RotateCcw,
@@ -64,6 +67,7 @@ import {
   Sparkles,
   ThumbsDown,
   ThumbsUp,
+  Trash2,
   UserPlus,
   Users,
   Video,
@@ -82,6 +86,7 @@ import type { CanonicalLead } from '../store/slices/crmSlice';
 import { showToast } from '../utils/toast';
 import { TemplatesWorkspace } from './TemplatesWorkspace';
 import { Select } from '../components/ui/Select';
+import { AskUpklickBrainPanel } from '../components/ask-upklick/AskUpklickBrainPanel';
 import './ai-copilot.css';
 
 type Kind = 'landing' | 'leads' | 'campaign' | 'booking' | 'product' | 'analytics' | 'question';
@@ -246,7 +251,27 @@ function parseStepSpecsFromValues(v: Record<string, string>, isAr: boolean): Fun
   }
   return buildDefaultStepSpecs(v.funnelType || 'audience', v.stepsCount || '3', isAr, wantsAuth);
 }
+type BrowserSpeechRecognitionResultEvent = {
+  results: ArrayLike<{ isFinal: boolean; 0?: { transcript?: string } }>;
+};
+type BrowserSpeechRecognition = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: BrowserSpeechRecognitionResultEvent) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+type BrowserSpeechRecognitionCtor = new () => BrowserSpeechRecognition;
+
 type MediaAttachment = { id: string; name: string; type: string; size: number; url: string; kind: 'image' | 'file' | 'audio' };
+type BrainCitation = { title?: string; url: string };
+type BrainToolCall = { tool: string; status?: string; ok?: boolean; summary?: string; verification?: { passed?: boolean; issues?: string[] } | null };
+type BrainPendingApproval = { id?: string; task_id?: string; tool?: string; reason?: string; title?: string; summary?: string };
+type BrainConnectRequired = { provider: string; route?: string; connect_endpoint?: string; message?: string };
+type ConversationItem = { id: string; title: string; group: string; category: string; time: string; prompt: string; messages: Message[]; pinned?: boolean };
 type Message = {
   id: string;
   role: 'user' | 'assistant';
@@ -265,6 +290,10 @@ type Message = {
   streamPhase?: string;
   grounded?: boolean;
   followUps?: string[];
+  citations?: BrainCitation[];
+  toolCalls?: BrainToolCall[];
+  pendingApprovals?: BrainPendingApproval[];
+  connectRequired?: BrainConnectRequired[];
 };
 type Draft = {
   id: string;
@@ -442,8 +471,8 @@ export const AICopilot: React.FC = () => {
       calendars: workspaceCalendars.length,
     };
   }, [workspaceLeads, crmState.leads, workspaceProducts, assetWorkspace.assets, workspaceBookings, workspaceCalendars.length, tenant?.id, tenant?.name]);
-  const starterHistory = useEntities<{ id: string; title: string; group: string; category: string; time: string; prompt: string; messages: Message[] }>('copilotConversations');
-  const [apiHistory, setApiHistory] = useState<{ id: string; title: string; group: string; category: string; time: string; prompt: string; messages: Message[] }[]>([]);
+  const starterHistory = useEntities<ConversationItem>('copilotConversations');
+  const [apiHistory, setApiHistory] = useState<ConversationItem[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [forms, setForms] = useState<Record<string, CopilotForm>>({});
@@ -500,9 +529,13 @@ export const AICopilot: React.FC = () => {
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [voiceError, setVoiceError] = useState('');
   const [transcribing, setTranscribing] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState('');
+  const [hasFailedRecording, setHasFailedRecording] = useState(false);
   const composerLocked = busy || recording || requestingMic || transcribing;
 
   const [showWelcome, setShowWelcome] = useState(true);
+  const [brainPanelOpen, setBrainPanelOpen] = useState(false);
+  const [brainBadge, setBrainBadge] = useState(0);
   const [activeConversation, setActiveConversation] = useState<string | null>(null);
   const [messageFeedback, setMessageFeedback] = useState<Record<string, 'like' | 'dislike' | undefined>>({});
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
@@ -518,6 +551,10 @@ export const AICopilot: React.FC = () => {
   const recordingStreamRef = useRef<MediaStream | null>(null);
   const recordingTimerRef = useRef<number | null>(null);
   const recordingStartedAtRef = useRef(0);
+  const cancelRecordingRef = useRef(false);
+  const failedRecordingRef = useRef<File | null>(null);
+  const speechRecRef = useRef<BrowserSpeechRecognition | null>(null);
+  const liveTranscriptRef = useRef('');
   const objectUrlsRef = useRef<string[]>([]);
   const pendingFileRef = useRef<File | null>(null);
   const mountedRef = useRef(true);
@@ -554,9 +591,12 @@ export const AICopilot: React.FC = () => {
 
   const visibleHistory = useMemo(() => {
     const filtered = allHistory.filter(item => item.title.toLowerCase().includes(historySearch.toLowerCase()) && (dateFilter === 'All dates' || item.group === dateFilter) && (categoryFilter === 'All categories' || item.category === categoryFilter));
-    if (sortOrder === 'Oldest') return [...filtered].reverse();
-    if (sortOrder === 'Unread') return [...filtered].sort((a, b) => Number(b.id === 'hist-0') - Number(a.id === 'hist-0'));
-    return filtered;
+    const ordered = sortOrder === 'Oldest'
+      ? [...filtered].reverse()
+      : sortOrder === 'Unread'
+        ? [...filtered].sort((a, b) => Number(b.id === 'hist-0') - Number(a.id === 'hist-0'))
+        : [...filtered];
+    return ordered.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
   }, [allHistory, historySearch, dateFilter, categoryFilter, sortOrder]);
 
   useEffect(() => {
@@ -618,6 +658,15 @@ export const AICopilot: React.FC = () => {
         window.speechSynthesis.cancel();
       }
       if (recordingTimerRef.current !== null) window.clearInterval(recordingTimerRef.current);
+      if (speechRecRef.current) {
+        try {
+          speechRecRef.current.onresult = null;
+          speechRecRef.current.onerror = null;
+          speechRecRef.current.onend = null;
+          speechRecRef.current.stop();
+        } catch { /* ignore */ }
+        speechRecRef.current = null;
+      }
       const recorder = recorderRef.current;
       if (recorder) {
         recorder.onstop = null;
@@ -1067,12 +1116,14 @@ export const AICopilot: React.FC = () => {
     }
 
     try {
-      if (attachedFile && /\.(pdf|docx|csv|md|txt|json)$/i.test(attachedFile.name)) {
-        setStatusText(translateText('Indexing attached file into Knowledge Base…'));
-        const form = new FormData();
-        form.append('file', attachedFile);
+      let attachmentIds: string[] = [];
+      if (attachedFile && /\.(pdf|docx|xlsx|csv|md|txt|json|png|jpe?g|webp)$/i.test(attachedFile.name)) {
+        setStatusText(translateText('Attaching file to this conversation…'));
         try {
-          await gosApi.createSource(form);
+          const uploaded = await gosApi.uploadCopilotAttachment(conversationId, attachedFile);
+          if (uploaded?.attachment?.id) {
+            attachmentIds = [uploaded.attachment.id];
+          }
         } catch (error) {
           setPendingMedia(attachedMedia);
           pendingFileRef.current = attachedFile;
@@ -1102,6 +1153,7 @@ export const AICopilot: React.FC = () => {
         isNewConversation,
         history: priorHistory,
         workspaceId: activeWorkspaceFacts.tenantId || undefined,
+        ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
       };
       const answer = canStream
         ? await gosApi.copilotStream(reqBody, {
@@ -1118,6 +1170,12 @@ export const AICopilot: React.FC = () => {
       const cleanFollowUps = Array.isArray(answer.followUps)
         ? answer.followUps.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 3)
         : undefined;
+      const rawAnswer = answer as typeof answer & {
+        citations?: BrainCitation[];
+        toolCalls?: BrainToolCall[];
+        pendingApprovals?: BrainPendingApproval[];
+        connectRequired?: BrainConnectRequired[];
+      };
       const assistantMsg: Message = {
         id: streamingAssistantId,
         role: 'assistant',
@@ -1130,6 +1188,10 @@ export const AICopilot: React.FC = () => {
         leads: Array.isArray(answer.leads) && answer.leads.length > 0 ? (answer.leads as CanonicalLead[]) : undefined,
         href: typeof answer.href === 'string' && answer.href ? answer.href : undefined,
         hrefLabel: typeof answer.hrefLabel === 'string' && answer.hrefLabel ? answer.hrefLabel : answer.href ? 'Open in workspace' : undefined,
+        citations: Array.isArray(rawAnswer.citations) && rawAnswer.citations.length > 0 ? rawAnswer.citations : undefined,
+        toolCalls: Array.isArray(rawAnswer.toolCalls) && rawAnswer.toolCalls.length > 0 ? rawAnswer.toolCalls : undefined,
+        pendingApprovals: Array.isArray(rawAnswer.pendingApprovals) && rawAnswer.pendingApprovals.length > 0 ? rawAnswer.pendingApprovals : undefined,
+        connectRequired: Array.isArray(rawAnswer.connectRequired) && rawAnswer.connectRequired.length > 0 ? rawAnswer.connectRequired : undefined,
       };
       if (canStream) {
         setMessages(current => current.map(m => (m.id === streamingAssistantId ? assistantMsg : m)));
@@ -1563,19 +1625,98 @@ export const AICopilot: React.FC = () => {
     }
   };
 
+  const stopLiveSpeechRecognition = () => {
+    const rec = speechRecRef.current;
+    speechRecRef.current = null;
+    if (!rec) return;
+    try {
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      rec.stop();
+    } catch { /* ignore */ }
+  };
+
+  const insertTranscriptIntoPrompt = (rawText: string) => {
+    const clean = rawText.trim();
+    if (!clean) return;
+    setPrompt(current => (current.trim() ? `${current.trimEnd()} ${clean}` : clean));
+    window.requestAnimationFrame(() => {
+      const el = promptRef.current;
+      if (!el) return;
+      el.focus();
+      const end = el.value.length;
+      try { el.setSelectionRange(end, end); } catch { /* ignore */ }
+    });
+  };
+
+  const transcribeRecordedAudio = async (file: File, fallbackLiveText = '') => {
+    if (!mountedRef.current) return;
+    setVoiceError('');
+    setHasFailedRecording(false);
+    failedRecordingRef.current = null;
+    setTranscribing(true);
+    try {
+      // Omit language so OpenAI Whisper / gpt-transcribe auto-detects Arabic, English, and mixed speech.
+      const { transcript } = await transcribeCopilotVoice(file, crypto.randomUUID(), { api: gosApi });
+      if (!mountedRef.current) return;
+      const clean = (transcript || '').trim();
+      if (clean) {
+        insertTranscriptIntoPrompt(clean);
+      } else if (fallbackLiveText.trim()) {
+        insertTranscriptIntoPrompt(fallbackLiveText);
+      } else {
+        failedRecordingRef.current = file;
+        setHasFailedRecording(true);
+        setVoiceError(isUiArabic ? 'لم يتم اكتشاف كلام واضح في التسجيل. حاول التحدث بوضوح وأعد التسجيل.' : 'No clear speech was detected in this recording. Please speak clearly and try again.');
+      }
+    } catch (error) {
+      if (!mountedRef.current) return;
+      if (fallbackLiveText.trim()) {
+        insertTranscriptIntoPrompt(fallbackLiveText);
+      } else {
+        failedRecordingRef.current = file;
+        setHasFailedRecording(true);
+        setVoiceError(voiceErrorMessage(error));
+      }
+    } finally {
+      liveTranscriptRef.current = '';
+      if (mountedRef.current) {
+        setLiveTranscript('');
+        setTranscribing(false);
+      }
+    }
+  };
+
   const stopRecording = () => {
     if (recordingTimerRef.current !== null) window.clearInterval(recordingTimerRef.current);
     recordingTimerRef.current = null;
+    stopLiveSpeechRecognition();
     if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+  };
+
+  const cancelRecording = () => {
+    cancelRecordingRef.current = true;
+    liveTranscriptRef.current = '';
+    setLiveTranscript('');
+    setVoiceError('');
+    stopRecording();
   };
 
   const toggleRecording = async () => {
     if (recording) { stopRecording(); return; }
     if (busy || requestingMic || transcribing || recorderRef.current) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      setVoiceError(translateText('Voice recording is unavailable in this browser. Attach an audio file instead.')); return;
+      setVoiceError(isUiArabic ? 'التسجيل الصوتي غير متاح في هذا المتصفح. يمكنك إرفاق ملف صوتي بدلاً من ذلك.' : 'Voice recording is unavailable in this browser. Attach an audio file instead.');
+      return;
     }
-    setVoiceError(''); setRequestingMic(true);
+    setVoiceError('');
+    setHasFailedRecording(false);
+    failedRecordingRef.current = null;
+    cancelRecordingRef.current = false;
+    liveTranscriptRef.current = '';
+    setLiveTranscript('');
+    setRequestingMic(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
       if (!mountedRef.current) { stream.getTracks().forEach(track => track.stop()); return; }
@@ -1588,6 +1729,7 @@ export const AICopilot: React.FC = () => {
       const release = () => {
         if (recordingTimerRef.current !== null) window.clearInterval(recordingTimerRef.current);
         recordingTimerRef.current = null;
+        stopLiveSpeechRecognition();
         stream.getTracks().forEach(track => track.stop());
         recordingStreamRef.current = null;
         recorderRef.current = null;
@@ -1596,18 +1738,58 @@ export const AICopilot: React.FC = () => {
       recorder.onerror = () => {
         recorder.onstop = null;
         release();
-        setVoiceError(translateText('Recording stopped because the browser reported an audio error.'));
+        liveTranscriptRef.current = '';
+        setLiveTranscript('');
+        setVoiceError(isUiArabic ? 'توقف التسجيل بسبب خطأ في الصوت من المتصفح.' : 'Recording stopped because the browser reported an audio error.');
       };
       recorder.onstop = () => {
+        const liveTextSnapshot = liveTranscriptRef.current.trim();
+        const wasCancelled = cancelRecordingRef.current;
+        cancelRecordingRef.current = false;
         release();
-        const file = new File(chunks, 'voice-note', { type: recorder.mimeType || mimeType || 'audio/webm' });
-        if (!file.size) {
-          setVoiceError(translateText('No audio was recorded. Try recording again.'));
+        if (wasCancelled) {
+          liveTranscriptRef.current = '';
+          setLiveTranscript('');
           return;
         }
-        const elapsed = Math.max(1, Math.round((Date.now() - recordingStartedAtRef.current) / 1000));
-        selectAttachment(file, translateText('Voice note') + ' · ' + formatTime(elapsed));
+        const file = new File(chunks, 'voice-note', { type: recorder.mimeType || mimeType || 'audio/webm' });
+        if (!file.size) {
+          liveTranscriptRef.current = '';
+          setLiveTranscript('');
+          setVoiceError(isUiArabic ? 'لم يتم تسجيل أي صوت. حاول التسجيل مرة أخرى.' : 'No audio was recorded. Try recording again.');
+          return;
+        }
+        void transcribeRecordedAudio(file, liveTextSnapshot);
       };
+
+      // Progressive-enhancement live preview while MediaRecorder captures high-quality audio.
+      try {
+        const w = window as unknown as { SpeechRecognition?: BrowserSpeechRecognitionCtor; webkitSpeechRecognition?: BrowserSpeechRecognitionCtor };
+        const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
+        if (SpeechRec) {
+          const rec = new SpeechRec();
+          rec.lang = isUiArabic ? 'ar-EG' : 'en-US';
+          rec.continuous = true;
+          rec.interimResults = true;
+          rec.onresult = (event) => {
+            let combined = '';
+            for (let i = 0; i < event.results.length; i++) {
+              const part = event.results[i]?.[0]?.transcript;
+              if (typeof part === 'string') combined += `${part} `;
+            }
+            const clean = combined.trim();
+            liveTranscriptRef.current = clean;
+            if (mountedRef.current) setLiveTranscript(clean);
+          };
+          rec.onerror = () => { /* Safe fallback: MediaRecorder + Whisper still runs */ };
+          rec.onend = () => { speechRecRef.current = null; };
+          speechRecRef.current = rec;
+          rec.start();
+        }
+      } catch {
+        speechRecRef.current = null;
+      }
+
       setRecordingSeconds(0);
       recordingStartedAtRef.current = Date.now();
       recorder.start();
@@ -1618,11 +1800,14 @@ export const AICopilot: React.FC = () => {
         if (elapsed >= 300) stopRecording();
       }, 1000);
     } catch (error) {
+      stopLiveSpeechRecognition();
       recordingStreamRef.current?.getTracks().forEach(track => track.stop());
       recordingStreamRef.current = null;
       recorderRef.current = null;
-      const reason = error instanceof DOMException && error.name === 'NotAllowedError' ? 'Microphone access was denied. Allow access in your browser settings to record a voice note.' : 'Could not start microphone recording.';
-      setVoiceError(translateText(reason));
+      const reason = error instanceof DOMException && error.name === 'NotAllowedError'
+        ? (isUiArabic ? 'تم رفض صلاحية الميكروفون. اسمح بالوصول من إعدادات المتصفح للتحدث مباشرة.' : 'Microphone access was denied. Allow access in your browser settings to use voice input.')
+        : (isUiArabic ? 'تعذّر بدء تسجيل الميكروفون.' : 'Could not start microphone recording.');
+      setVoiceError(reason);
     } finally {
       if (mountedRef.current) setRequestingMic(false);
     }
@@ -1653,6 +1838,15 @@ export const AICopilot: React.FC = () => {
               ? `مساحة العمل متصلة · ${activeWorkspaceFacts.leads} عميل · ${activeWorkspaceFacts.funnels} فانل · ${activeWorkspaceFacts.products} منتج`
               : `${translateText('Live workspace')} · ${activeWorkspaceFacts.leads} ${translateText('Leads')} · ${activeWorkspaceFacts.funnels} ${translateText('Funnels')} · ${activeWorkspaceFacts.products} ${translateText('Products')}`}
           </div>
+          <button
+            type="button"
+            onClick={() => setBrainPanelOpen(v => !v)}
+            title={isUiArabic ? 'مركز تحكم Ask UpKlick: المهام والموافقات والتنبيهات والذاكرة والربط' : 'Ask UpKlick Control: Tasks, Approvals, Alerts, Memory & Integrations'}
+          >
+            <BrainCircuit size={14} />
+            {isUiArabic ? 'مركز التحكم' : translateText('Control Center')}
+            {brainBadge > 0 && <span className="au-brain-badge" style={{ marginInlineStart: 4 }}>{brainBadge}</span>}
+          </button>
           <button
             disabled={composerLocked}
             onClick={() => {
@@ -1820,6 +2014,115 @@ export const AICopilot: React.FC = () => {
                               <ArrowUpRight size={14} />
                             </button>
                           ),
+                        )}
+                        {message.role === 'assistant' && !message.streaming && Array.isArray(message.citations) && message.citations.length > 0 && (
+                          <div className="au-inline-citations" aria-label={translateText('Sources')}>
+                            {message.citations.map((cite, idx) => (
+                              <a
+                                key={`${cite.url}-${idx}`}
+                                className="au-citation-chip"
+                                href={cite.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={cite.url}
+                              >
+                                <ExternalLink size={11} />
+                                <span>{cite.title || cite.url}</span>
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                        {message.role === 'assistant' && !message.streaming && Array.isArray(message.toolCalls) && message.toolCalls.length > 0 && (
+                          <div className="au-inline-strip">
+                            {message.toolCalls.map((tc, idx) => {
+                              const verified = tc.verification?.passed;
+                              const badgeClass = tc.ok === false
+                                ? 'au-brain-badge is-danger'
+                                : tc.status === 'approval_required' || tc.status === 'connect_required'
+                                  ? 'au-brain-badge is-warn'
+                                  : 'au-brain-badge is-ok';
+                              return (
+                                <span key={`${tc.tool}-${idx}`} className={badgeClass} title={tc.summary || tc.tool}>
+                                  {tc.tool}{verified === true ? ' ✓' : verified === false ? ' !' : ''}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {message.role === 'assistant' && !message.streaming && Array.isArray(message.pendingApprovals) && message.pendingApprovals.length > 0 && (
+                          message.pendingApprovals.map((appr, idx) => (
+                            <div key={`${appr.id || appr.tool || 'appr'}-${idx}`} className="au-inline-card">
+                              <strong>{translateText('Approval required')}: {appr.title || appr.tool || translateText('Action')}</strong>
+                              {(appr.reason || appr.summary) && <span>{appr.reason || appr.summary}</span>}
+                              <div className="au-brain-actions">
+                                <button
+                                  type="button"
+                                  className="au-brain-btn is-primary"
+                                  onClick={async () => {
+                                    if (appr.task_id && appr.id) {
+                                      try {
+                                        await gosApi.approveBrainTaskStep(appr.task_id, appr.id);
+                                        showToast.success(translateText('Action approved'));
+                                      } catch (err) {
+                                        showToast.error(backendError(err));
+                                      }
+                                    } else {
+                                      setBrainPanelOpen(true);
+                                    }
+                                  }}
+                                >
+                                  <Check size={12} />
+                                  {translateText(appr.task_id && appr.id ? 'Approve' : 'Review in Control Center')}
+                                </button>
+                                {appr.task_id && appr.id && (
+                                  <button
+                                    type="button"
+                                    className="au-brain-btn is-danger"
+                                    onClick={async () => {
+                                      try {
+                                        await gosApi.rejectBrainTaskStep(appr.task_id!, appr.id!);
+                                        showToast.success(translateText('Action rejected'));
+                                      } catch (err) {
+                                        showToast.error(backendError(err));
+                                      }
+                                    }}
+                                  >
+                                    <X size={12} />
+                                    {translateText('Reject')}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))
+                        )}
+                        {message.role === 'assistant' && !message.streaming && Array.isArray(message.connectRequired) && message.connectRequired.length > 0 && (
+                          message.connectRequired.map((conn, idx) => (
+                            <div key={`${conn.provider}-${idx}`} className="au-inline-card is-connect">
+                              <strong>{translateText('Connection required')}: {conn.provider}</strong>
+                              {conn.message && <span>{conn.message}</span>}
+                              <div className="au-brain-actions">
+                                <button
+                                  type="button"
+                                  className="au-brain-btn is-primary"
+                                  onClick={async () => {
+                                    if (conn.provider === 'google_workspace') {
+                                      try {
+                                        const res = await gosApi.startGoogleIntegration();
+                                        if (res?.url) window.open(res.url, '_blank', 'noopener,noreferrer');
+                                      } catch (err) {
+                                        showToast.error(backendError(err));
+                                      }
+                                    } else {
+                                      navigate(conn.route || (conn.provider === 'meta_ads' ? '/dashboard/marketing' : '/dashboard/settings'));
+                                    }
+                                  }}
+                                >
+                                  <ExternalLink size={12} />
+                                  {translateText(conn.provider === 'google_workspace' ? 'Connect Google' : conn.provider === 'meta_ads' ? 'Connect Meta Ads' : 'Connect')}
+                                </button>
+                              </div>
+                            </div>
+                          ))
                         )}
                         {localizeNode(
                           message.role === 'assistant' && !message.streaming && showGroundedBadge && message.voiceExtraction === undefined && (
@@ -2006,22 +2309,75 @@ export const AICopilot: React.FC = () => {
               aria-label={translateText('Ask Upklick')}
             />
             {voiceError && (
-              <p className="ai-voice-error" role="alert">
-                {voiceError}
-              </p>
-            )}
-            {localizeNode(
-              recording && (
-                <div className="ai-recording-state" role="status">
-                  <span className="ai-recording-dot" />
-                  <strong>{translateText('Recording voice note')}</strong>
-                  <span className="ai-wave" aria-hidden="true">
-                    {localizeNode(Array.from({ length: 18 }, (_, index) => <i key={index} style={{ animationDelay: `${index * 45}ms` }} />))}
-                  </span>
-                  <time>{localizeNode(formatTime(recordingSeconds))}</time>
-                  <small>{translateText('Click the microphone to stop')}</small>
+              <div className="ai-voice-error-row" role="alert">
+                <p className="ai-voice-error">{voiceError}</p>
+                <div className="ai-recording-actions">
+                  {hasFailedRecording && failedRecordingRef.current && (
+                    <button
+                      type="button"
+                      className="ai-recording-done"
+                      disabled={transcribing}
+                      onClick={() => {
+                        const file = failedRecordingRef.current;
+                        if (file) void transcribeRecordedAudio(file);
+                      }}
+                    >
+                      {isUiArabic ? 'إعادة المحاولة' : 'Retry'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="ai-recording-cancel"
+                    aria-label={isUiArabic ? 'إغلاق' : 'Dismiss'}
+                    onClick={() => {
+                      setVoiceError('');
+                      setHasFailedRecording(false);
+                      failedRecordingRef.current = null;
+                    }}
+                  >
+                    <X size={12} />
+                  </button>
                 </div>
-              ),
+              </div>
+            )}
+            {transcribing && !recording && (
+              <div className="ai-transcribing-state" role="status" aria-live="polite">
+                <LoaderCircle size={14} className="ai-spinner" aria-hidden="true" />
+                <strong>{isUiArabic ? 'جاري تحويل الكلام إلى نص…' : 'Converting voice to text…'}</strong>
+              </div>
+            )}
+            {recording && (
+              <div className="ai-recording-state" role="status" aria-live="polite">
+                <span className="ai-recording-dot" />
+                <strong>{isUiArabic ? 'جاري التسجيل…' : 'Recording…'}</strong>
+                <span className="ai-wave" aria-hidden="true">
+                  {Array.from({ length: 18 }, (_, index) => <i key={index} style={{ animationDelay: `${index * 45}ms` }} />)}
+                </span>
+                <time>{formatTime(recordingSeconds)}</time>
+                {liveTranscript && (
+                  <span className="ai-recording-live-text" dir="auto" title={liveTranscript}>
+                    {liveTranscript}
+                  </span>
+                )}
+                <div className="ai-recording-actions">
+                  <button
+                    type="button"
+                    className="ai-recording-cancel"
+                    aria-label={isUiArabic ? 'إلغاء التسجيل' : 'Cancel recording'}
+                    title={isUiArabic ? 'إلغاء التسجيل' : 'Cancel recording'}
+                    onClick={cancelRecording}
+                  >
+                    <X size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="ai-recording-done"
+                    onClick={stopRecording}
+                  >
+                    {isUiArabic ? 'تحويل إلى نص' : 'Done'}
+                  </button>
+                </div>
+              </div>
             )}
             <div className="ai-composer-tools">
               <div className="ai-tool-group" role="group" aria-label={translateText('Ask Upklick options')}>
@@ -2268,6 +2624,12 @@ export const AICopilot: React.FC = () => {
           </div>
         </div>
       </section>
+      {brainPanelOpen && (
+        <AskUpklickBrainPanel
+          onClose={() => setBrainPanelOpen(false)}
+          onBadgeChange={setBrainBadge}
+        />
+      )}
       {compactHistory && mobileHistoryOpen && <div className="ai-mobile-history-scrim" aria-hidden="true" onClick={closeMobileHistory} />}
       <aside
         id="copilot-chat-history"
@@ -2383,18 +2745,79 @@ export const AICopilot: React.FC = () => {
                         <h3>{localizeNode(group)}</h3>
                         {localizeNode(
                           items.map(item => (
-                            <button
-                              className={`ai-history-item ${activeConversation === item.id ? 'active' : ''}`}
-                              key={item.id}
-                              onClick={() => {
-                                chooseHistory(item);
-                                if (compactHistory) closeMobileHistory();
-                              }}
-                            >
-                              <MessageSquare size={14} />
-                              <span dir="auto">{item.title}</span>
-                              <small>{localizeNode(item.time)}</small>
-                            </button>
+                            <div className="au-history-row" key={item.id}>
+                              <button
+                                className={`ai-history-item ${activeConversation === item.id ? 'active' : ''}`}
+                                onClick={() => {
+                                  chooseHistory(item);
+                                  if (compactHistory) closeMobileHistory();
+                                }}
+                              >
+                                <MessageSquare size={14} />
+                                <span dir="auto">{item.title}</span>
+                                <small>{localizeNode(item.time)}</small>
+                              </button>
+                              <div className="au-history-row-actions">
+                                <button
+                                  type="button"
+                                  className={item.pinned ? 'is-pinned' : undefined}
+                                  title={translateText(item.pinned ? 'Unpin' : 'Pin')}
+                                  aria-label={translateText(item.pinned ? 'Unpin conversation' : 'Pin conversation')}
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    const nextPinned = !item.pinned;
+                                    try {
+                                      await gosApi.updateCopilotConversation(item.id, { pinned: nextPinned });
+                                      setApiHistory(prev => prev.map(row => (row.id === item.id ? { ...row, pinned: nextPinned } : row)));
+                                    } catch (err) {
+                                      showToast.error(backendError(err));
+                                    }
+                                  }}
+                                >
+                                  <Pin size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  title={translateText('Rename')}
+                                  aria-label={translateText('Rename conversation')}
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    const nextTitle = window.prompt(translateText('Rename conversation'), item.title)?.trim();
+                                    if (!nextTitle || nextTitle === item.title) return;
+                                    try {
+                                      await gosApi.updateCopilotConversation(item.id, { title: nextTitle });
+                                      setApiHistory(prev => prev.map(row => (row.id === item.id ? { ...row, title: nextTitle } : row)));
+                                    } catch (err) {
+                                      showToast.error(backendError(err));
+                                    }
+                                  }}
+                                >
+                                  <Pencil size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  title={translateText('Delete')}
+                                  aria-label={translateText('Delete conversation')}
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    if (!window.confirm(translateText('Delete this conversation?'))) return;
+                                    try {
+                                      await gosApi.deleteCopilotConversation(item.id);
+                                      setApiHistory(prev => prev.filter(row => row.id !== item.id));
+                                      if (activeConversation === item.id) {
+                                        setActiveConversation(null);
+                                        setMessages([]);
+                                        setShowWelcome(true);
+                                      }
+                                    } catch (err) {
+                                      showToast.error(backendError(err));
+                                    }
+                                  }}
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </div>
+                            </div>
                           )),
                         )}
                       </section>

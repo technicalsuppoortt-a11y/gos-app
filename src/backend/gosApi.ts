@@ -696,6 +696,11 @@ export const gosApi = {
   reactToMessage: (conversationId: string, messageId: string, emoji: string | null) =>
     gosRequest<{ message: ApiRecord }>(`/inbox/conversations/${id(conversationId)}/messages/${id(messageId)}/reaction`, { method: 'PUT', body: { emoji } }),
   setConversationAi: (conversationId: string, ai_auto_reply: boolean) => gosRequest<{ conversation: ApiRecord }>(`/inbox/conversations/${id(conversationId)}/ai`, { method: 'PATCH', body: { ai_auto_reply } }),
+  setConversationHandling: (conversationId: string, handling_mode: 'ai_handling' | 'human_handling' | 'ai_paused', reason?: string) =>
+    gosRequest<{ conversation: ApiRecord }>(`/inbox/conversations/${id(conversationId)}/handling`, {
+      method: 'PATCH',
+      body: reason ? { handling_mode, reason } : { handling_mode },
+    }),
   triggerConversationAiReply: (conversationId: string) => gosRequest<{ conversation: ApiRecord; message: ApiRecord | null; outcome: string }>(`/inbox/conversations/${id(conversationId)}/ai-reply`, { method: 'POST', body: {} }),
   deleteConversation: (conversationId: string) => gosRequest<{ deleted: boolean }>(`/inbox/conversations/${id(conversationId)}`, { method: 'DELETE' }),
   inboxSummary: (signal?: AbortSignal) => gosRequest<{ conversations_today: number; needed_team: number; conversations: ApiRecord[] }>('/inbox/summary', { signal }),
@@ -728,4 +733,46 @@ export const gosApi = {
   bulkLeads: (lead_ids: string[], action: 'tag' | 'owner' | 'stage' | 'delete', value?: string) => gosRequest('/crm/leads/bulk', { method: 'POST', body: { lead_ids, action, ...(value === undefined ? {} : { value }) } }),
   importLeads: (body: ApiRecord) => gosRequest('/crm/leads/import', { method: 'POST', body, retries: 2 }),
   exportLeads: (pipelineId: string) => gosRequest<string>(`/crm/leads/export?pipeline_id=${id(pipelineId)}`, { csv: true }),
+
+  // Ask UpKlick Central AI Brain (Capabilities, 4-Layer Memory, Tasks/Approvals, Proactive Insights, External Integrations, Browser)
+  uploadCopilotAttachment: (conversationId: string, file: File) => {
+    const form = new FormData();
+    form.append('conversationId', conversationId);
+    form.append('file', file);
+    return gosRequest<{ attachment: { id: string; conversation_id: string; filename: string; mime_type: string; kind: string; size_bytes: number; excerpt: string } }>('/ai/copilot/attachments', { method: 'POST', body: form });
+  },
+  updateCopilotConversation: (conversationId: string, body: { title?: string; pinned?: boolean }) =>
+    gosRequest<{ conversation: ApiRecord }>(`/ai/copilot/conversations/${id(conversationId)}`, { method: 'PATCH', body }),
+  deleteCopilotConversation: (conversationId: string) =>
+    gosRequest<{ deleted: boolean }>(`/ai/copilot/conversations/${id(conversationId)}`, { method: 'DELETE' }),
+  brainCapabilities: (signal?: AbortSignal) => gosRequest<ApiRecord>('/ai/brain/capabilities', { signal }),
+  brainMemories: (layer?: string, signal?: AbortSignal) => gosRequest<{ memories: ApiRecord[] }>(`/ai/brain/memory${layer ? `?layer=${encodeURIComponent(layer)}` : ''}`, { signal }),
+  saveBrainMemory: (body: { layer: 'business' | 'personal' | 'project' | 'operational'; key?: string; title: string; content: string; metadata?: ApiRecord }) =>
+    gosRequest<{ memory: ApiRecord }>('/ai/brain/memory', { method: 'POST', body }),
+  deleteBrainMemory: (memoryId: number) => gosRequest<{ deleted: boolean }>(`/ai/brain/memory/${memoryId}`, { method: 'DELETE' }),
+  brainTasks: (signal?: AbortSignal) => gosRequest<{ tasks: ApiRecord[] }>('/ai/brain/tasks', { signal }),
+  approveBrainTaskStep: (taskId: string, approvalId: string, note = '') =>
+    gosRequest<{ task: ApiRecord }>(`/ai/brain/tasks/${id(taskId)}/approvals/${id(approvalId)}/approve`, { method: 'POST', body: { note } }),
+  rejectBrainTaskStep: (taskId: string, approvalId: string, note = '') =>
+    gosRequest<{ task: ApiRecord }>(`/ai/brain/tasks/${id(taskId)}/approvals/${id(approvalId)}/reject`, { method: 'POST', body: { note } }),
+  pauseBrainTask: (taskId: string) => gosRequest<{ task: ApiRecord }>(`/ai/brain/tasks/${id(taskId)}/pause`, { method: 'POST', body: {} }),
+  resumeBrainTask: (taskId: string) => gosRequest<{ task: ApiRecord }>(`/ai/brain/tasks/${id(taskId)}/resume`, { method: 'POST', body: {} }),
+  cancelBrainTask: (taskId: string) => gosRequest<{ task: ApiRecord }>(`/ai/brain/tasks/${id(taskId)}/cancel`, { method: 'POST', body: {} }),
+  brainInsights: (signal?: AbortSignal) => gosRequest<{ insights: ApiRecord[] }>('/ai/brain/insights', { signal }),
+  runBrainReview: (type: 'daily' | 'weekly' = 'daily') =>
+    gosRequest<{ type: string; generated: ApiRecord[]; insights: ApiRecord[] }>('/ai/brain/insights/run-review', { method: 'POST', body: { type } }),
+  actOnBrainInsight: (insightId: string) =>
+    gosRequest<{ insight: ApiRecord; task: ApiRecord }>(`/ai/brain/insights/${id(insightId)}/act`, { method: 'POST', body: {} }),
+  dismissBrainInsight: (insightId: string) =>
+    gosRequest<{ insight: ApiRecord }>(`/ai/brain/insights/${id(insightId)}/dismiss`, { method: 'POST', body: {} }),
+  aiIntegrations: (signal?: AbortSignal) => gosRequest<{ integrations: ApiRecord }>('/ai/integrations', { signal }),
+  startGoogleIntegration: () => gosRequest<{ url: string }>('/ai/integrations/google/start', { method: 'POST', body: {} }),
+  testAiIntegration: (provider: string) => gosRequest<{ ok: boolean; status: ApiRecord }>(`/ai/integrations/${id(provider)}/test`, { method: 'POST', body: {} }),
+  disconnectAiIntegration: (provider: string) => gosRequest<{ disconnected: boolean }>(`/ai/integrations/${id(provider)}`, { method: 'DELETE' }),
+  brainBrowserSessions: (signal?: AbortSignal) => gosRequest<{ sessions: ApiRecord[] }>('/ai/brain/browser-sessions', { signal }),
+  createBrowserSession: (body: { mode: 'cloud_browser' | 'user_computer'; target_url?: string; task_id?: string }) =>
+    gosRequest<{ session: ApiRecord }>('/ai/brain/browser-sessions', { method: 'POST', body }),
+  grantBrowserSession: (sessionId: string) => gosRequest<{ session: ApiRecord }>(`/ai/brain/browser-sessions/${id(sessionId)}/grant`, { method: 'POST', body: {} }),
+  stopBrowserSession: (sessionId: string) => gosRequest<{ session: ApiRecord }>(`/ai/brain/browser-sessions/${id(sessionId)}/stop`, { method: 'POST', body: {} }),
+  revokeBrowserSession: (sessionId: string) => gosRequest<{ session: ApiRecord }>(`/ai/brain/browser-sessions/${id(sessionId)}/revoke`, { method: 'POST', body: {} }),
 };

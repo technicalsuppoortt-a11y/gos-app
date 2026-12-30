@@ -812,3 +812,50 @@ test('createCheckout rejects disallowed Paymob options based on product allowedP
   assert.deepEqual(fetcher.calls.at(-1).body.payment_methods, [451001]);
   assert.equal(db.documents.get(`paymobCheckoutSessions/${created.sessionId}`).paymentOption, 'card');
 });
+
+test('paymob enforces agency admin isolation on test and rejects cross-tenant product checkout', async () => {
+  const db = database({
+    'users/sub-a': { id: 'sub-a', role: 'USER', accountType: 'agency', billingOwnerId: 'admin-a', supportParentId: 'admin-a' },
+    'users/sub-b': { id: 'sub-b', role: 'USER', accountType: 'agency', billingOwnerId: 'admin-b', supportParentId: 'admin-b' },
+    'paymentGatewayConfigurations/user_sub-a_paymob': { credentials: intentionCredentials },
+    'paymentGatewayConfigurations/user_sub-b_paymob': { credentials: intentionCredentials },
+  });
+  const fetcher = makePaymobFetcher();
+  const adminA = async () => ({ uid: 'admin-a', role: 'ADMIN', tenantId: 'workspace-admin-a' });
+
+  const ok = await paymobGatewayRequest(
+    { data: { operation: 'test', scope: 'user', tenantId: 'workspace-sub-a' } },
+    { actor: adminA, db, fetcher }
+  );
+  assert.equal(ok.ok, true);
+
+  await assert.rejects(
+    paymobGatewayRequest(
+      { data: { operation: 'test', scope: 'user', tenantId: 'workspace-sub-b' } },
+      { actor: adminA, db, fetcher }
+    ),
+    e => e.code === 'permission-denied'
+  );
+
+  await assert.rejects(
+    paymobGatewayRequest(
+      {
+        data: {
+          operation: 'createCheckout',
+          scope: 'user',
+          ownerId: 'sub-a',
+          kind: 'product',
+          productOrderId: 'order-cross',
+          tenantId: 'workspace-sub-b',
+          planId: 'p1',
+          amount: 100,
+          currency: 'EGP',
+          successUrl: 'https://app.upklick.net/p/p1',
+        },
+        rawRequest: { headers: { origin: 'https://app.upklick.net' } },
+      },
+      { actor: adminA, db, fetcher }
+    ),
+    e => e.code === 'permission-denied'
+  );
+});

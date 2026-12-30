@@ -19,7 +19,7 @@ import { images } from './asset-model';
 import type { Asset, BuilderMode, Dialog, Workspace } from './asset-model';
 import { showToast } from '../utils/toast';
 import { connectWorkspaceDomain, deleteWorkspaceAsset } from '../backend/hosting';
-import { backendError } from '../backend/firebase';
+import { auth, backendError } from '../backend/firebase';
 import { getCnameTarget, getApexIpTarget, verifySiteDomain, type DnsVerificationResult } from '../backend/siteDomains';
 import type { Domain } from './asset-model';
 const currentIso = () => new Date().toISOString();
@@ -101,7 +101,7 @@ export function AssetDialog({ dialog, kind, workspace, setWorkspace, updateAsset
         const cleanedHost = name.trim().toLowerCase();
         const diagResult = await verifySiteDomain(cleanedHost, {
           funnelId: domainAsset,
-          tenantId: workspace.assets.find(a => a.id === domainAsset)?.id
+          ownerUid: auth.currentUser?.uid || undefined,
         });
         setDnsResult(diagResult);
 

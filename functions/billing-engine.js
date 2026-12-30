@@ -28,6 +28,10 @@ export const AI_CAPABILITIES = ['ai'];
 // External carrier channels whose provider costs are charged to the Communication Wallet.
 export const COMMUNICATION_CHANNELS = ['whatsapp', 'messenger', 'instagram', 'email', 'sms', 'webchat'];
 export const WALLET_CURRENCY = 'EUR';
+export const DEFAULT_AUTO_RECHARGE_MAX_PER_DAY = 5;
+export const DEFAULT_AUTO_RECHARGE_MAX_MONTHLY_AMOUNT = 100;
+export const MAX_AUTO_RECHARGE_DAILY_COUNT = 50;
+export const MAX_AUTO_RECHARGE_MONTHLY_CAP = 10000;
 export const round4 = value => Math.round(Number(value) * 10000) / 10000;
 export const EXCHANGE_RATES = {
   USD: 1, EUR: 0.897, EGP: 54.03, GBP: 0.748, AED: 3.6725, SAR: 3.75,
@@ -945,6 +949,25 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
     const availableFunds = round4((cw.balance ?? 0) - (cw.held ?? 0));
     if (availableFunds < walletCharge) return { wallet: existingWallet, recharged: false };
 
+    const dayKey = String(now).slice(0, 10);
+    const monthKey = String(now).slice(0, 7);
+    const guard = cw.autoRechargeGuard && typeof cw.autoRechargeGuard === 'object' ? cw.autoRechargeGuard : {};
+    const dayCount = guard.dayKey === dayKey ? Math.max(0, Number(guard.dayCount) || 0) : 0;
+    const dayAmount = guard.dayKey === dayKey ? Math.max(0, Number(guard.dayAmount) || 0) : 0;
+    const monthCount = guard.monthKey === monthKey ? Math.max(0, Number(guard.monthCount) || 0) : 0;
+    const monthAmount = guard.monthKey === monthKey ? Math.max(0, Number(guard.monthAmount) || 0) : 0;
+    const rawMaxPerDay = Number(creditAuto?.maxPerDay ?? cashAuto?.maxPerDay);
+    const maxPerDay = Number.isFinite(rawMaxPerDay) && rawMaxPerDay >= 1
+      ? Math.min(MAX_AUTO_RECHARGE_DAILY_COUNT, Math.trunc(rawMaxPerDay))
+      : DEFAULT_AUTO_RECHARGE_MAX_PER_DAY;
+    const rawMaxMonthly = Number(creditAuto?.maxMonthlyAmount ?? cashAuto?.maxMonthlyAmount);
+    const maxMonthlyAmount = Number.isFinite(rawMaxMonthly) && rawMaxMonthly >= 1
+      ? Math.min(MAX_AUTO_RECHARGE_MONTHLY_CAP, round2(rawMaxMonthly))
+      : DEFAULT_AUTO_RECHARGE_MAX_MONTHLY_AMOUNT;
+    if (dayCount >= maxPerDay || round4(monthAmount + walletCharge) > maxMonthlyAmount) {
+      return { wallet: existingWallet, recharged: false, capped: true };
+    }
+
     const wallet = existingWallet ?? newWallet(uid, sub.subscriberRole, sub.providerId);
     const reqId = `autorecharge_${uid}_${store.id()}`;
     try {
@@ -957,6 +980,15 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
     cw.balance = round4(cw.balance - walletCharge);
     cw.lifetimeSpent = round4((cw.lifetimeSpent ?? 0) + walletCharge);
     cw.lowBalance = round4(cw.balance - (cw.held ?? 0)) < (cw.lowBalanceThreshold ?? 0);
+    cw.autoRechargeGuard = {
+      dayKey,
+      dayCount: dayCount + 1,
+      dayAmount: round4(dayAmount + walletCharge),
+      monthKey,
+      monthCount: monthCount + 1,
+      monthAmount: round4(monthAmount + walletCharge),
+      lastAt: now,
+    };
     commEntry(cw, { usage_type: 'auto_recharge', direction: 'debit', amount: -walletCharge, balance_after: cw.balance, description: `Auto-recharge · ${addCredits.toLocaleString()} AI credits`, counterparty_id: sub.providerId, ref_type: 'auto_recharge', ref_id: reqId });
     saveCommWallet(cw);
     saveWallet(wallet);
@@ -2254,6 +2286,14 @@ export async function executeBilling(operation, data, actor, base, now = new Dat
         enabled: Boolean(creditAutoInput.enabled),
         belowCredits: int(creditAutoInput.belowCredits ?? 100, 'Credit threshold', 1, 10000000),
         addCredits: int(creditAutoInput.addCredits ?? 500, 'Recharge credits', 1, 10000000),
+        ...(creditAutoInput.maxPerDay !== undefined && creditAutoInput.maxPerDay !== ''
+          ? { maxPerDay: int(creditAutoInput.maxPerDay, 'Daily auto-recharge limit', 1, MAX_AUTO_RECHARGE_DAILY_COUNT) }
+          : {}),
+        ...(creditAutoInput.maxMonthlyAmount !== undefined && creditAutoInput.maxMonthlyAmount !== ''
+          ? { maxMonthlyAmount: amount(creditAutoInput.maxMonthlyAmount, 'Monthly auto-recharge cap') <= MAX_AUTO_RECHARGE_MONTHLY_CAP
+            ? amount(creditAutoInput.maxMonthlyAmount, 'Monthly auto-recharge cap')
+            : fail('invalid-argument', `Monthly auto-recharge cap cannot exceed ${MAX_AUTO_RECHARGE_MONTHLY_CAP}.`) }
+          : {}),
       } : null;
       if (recharge.enabled === true && (!below || Number(below) <= 0 || !topup || Number(topup) <= 0) && !creditAuto?.enabled) {
         fail('failed-precondition', 'Specify a low-balance threshold and recharge amount before enabling automatic recharge.');

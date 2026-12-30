@@ -383,35 +383,61 @@ export const apiVerifyDomain = onRequest({ cors: true, timeoutSeconds: 60 }, asy
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (!['GET', 'POST', 'DELETE'].includes(req.method)) return res.status(405).json({ error: 'Method not allowed' });
+
+  const httpsStatus = code => ({
+    unauthenticated: 401,
+    'permission-denied': 403,
+    'not-found': 404,
+    'invalid-argument': 400,
+    'failed-precondition': 412,
+  })[code] || 500;
 
   try {
-    const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-    const host = normalizeHost(body.host || req.query.host);
+    const header = String(req.headers?.authorization || '');
+    const match = /^Bearer\s+(.+)$/i.exec(header);
+    if (!match) return res.status(401).json({ error: 'Sign in to continue.' });
+    let decoded;
+    try {
+      decoded = await auth.verifyIdToken(match[1].trim());
+    } catch {
+      return res.status(401).json({ error: 'Invalid or expired session.' });
+    }
 
+    const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    const { user, root } = await workspace({ auth: { uid: decoded.uid, token: decoded }, rawRequest: req, data: body }, 'funnels');
+    await checkPlatformTool(db, user.tenantId, 'domains');
+
+    const host = normalizeHost(body.host || req.query.host);
+    const funnelId = typeof body.funnelId === 'string' ? body.funnelId.trim() : '';
+    const requestedTenantId = typeof body.tenantId === 'string' ? body.tenantId.trim() : '';
+    if (requestedTenantId && requestedTenantId !== root.id) {
+      return res.status(403).json({ error: 'This domain belongs to another workspace.' });
+    }
+    if (funnelId) {
+      if (!/^[\w-]{1,150}$/.test(funnelId)) return res.status(400).json({ error: 'Choose a valid asset.' });
+      if (!(await root.collection('assets').doc(funnelId).get()).exists) {
+        return res.status(404).json({ error: 'The selected asset is unavailable.' });
+      }
+    }
+
+    const scope = { db, ownerUid: user.uid, funnelId, tenantId: root.id };
     if (req.method === 'DELETE') {
       if (!host) return res.status(400).json({ error: 'Missing host' });
       const shouldDelete = req.query.action === 'delete' || body.delete === true;
-      const result = shouldDelete
-        ? await deleteSiteDomain(host, { db, funnelId: body.funnelId, tenantId: body.tenantId })
-        : await disconnectSiteDomain(host, { db, funnelId: body.funnelId, tenantId: body.tenantId });
+      const result = shouldDelete ? await deleteSiteDomain(host, scope) : await disconnectSiteDomain(host, scope);
       return res.status(200).json(result);
     }
 
-    if (req.method === 'POST' || req.method === 'GET') {
-      if (!host || !host.includes('.')) {
-        return res.status(400).json({ error: 'Enter a valid domain like www.yourbrand.com or yourbrand.com' });
-      }
-      const result = await verifyAndProvisionDomain(host, {
-        db,
-        ownerUid: body.ownerUid || '',
-        funnelId: body.funnelId || '',
-        tenantId: body.tenantId || ''
-      });
-      return res.status(200).json(result);
+    if (!host || !host.includes('.')) {
+      return res.status(400).json({ error: 'Enter a valid domain like www.yourbrand.com or yourbrand.com' });
     }
-
-    return res.status(405).json({ error: 'Method not allowed' });
+    const result = await verifyAndProvisionDomain(host, scope);
+    return res.status(200).json(result);
   } catch (err) {
+    if (err instanceof HttpsError) {
+      return res.status(httpsStatus(err.code)).json({ error: err.message || 'Could not verify domain' });
+    }
     return res.status(500).json({ error: err.message || 'Could not verify domain' });
   }
 });

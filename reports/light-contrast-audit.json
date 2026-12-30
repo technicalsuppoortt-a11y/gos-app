@@ -1,10 +1,10 @@
 {
-  "scannedStylesheets": 160,
+  "scannedStylesheets": 161,
   "correctedDeclarations": 880,
   "correctedVariables": 14,
   "referenceSurface": "#ffffff",
   "minimumRatio": 4.5,
-  "utilityOccurrences": 268,
+  "utilityOccurrences": 265,
   "utilities": [
     {
       "file": "src/components/common/PagePlaceholder.tsx",
@@ -1063,98 +1063,83 @@
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 120,
+      "line": 188,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 121,
+      "line": 189,
       "utility": "text-slate-400"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 123,
+      "line": 191,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 351,
+      "line": 393,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1351,
+      "line": 1433,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1548,
+      "line": 1890,
       "utility": "text-slate-500"
     },
     {
       "file": "src/pages/Inbox.tsx",
-      "line": 1720,
+      "line": 2034,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/Inbox.tsx",
+      "line": 2069,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/Inbox.tsx",
+      "line": 2103,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/Inbox.tsx",
+      "line": 2368,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/Inbox.tsx",
+      "line": 2373,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/Inbox.tsx",
+      "line": 2410,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/Inbox.tsx",
+      "line": 2441,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/Inbox.tsx",
+      "line": 2473,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/Inbox.tsx",
+      "line": 2570,
+      "utility": "text-slate-400"
+    },
+    {
+      "file": "src/pages/Inbox.tsx",
+      "line": 2747,
       "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/Inbox.tsx",
-      "line": 1858,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/Inbox.tsx",
-      "line": 1893,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/Inbox.tsx",
-      "line": 1926,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/Inbox.tsx",
-      "line": 2174,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/Inbox.tsx",
-      "line": 2179,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/Inbox.tsx",
-      "line": 2216,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/Inbox.tsx",
-      "line": 2247,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/Inbox.tsx",
-      "line": 2279,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/Inbox.tsx",
-      "line": 2358,
-      "utility": "text-slate-400"
-    },
-    {
-      "file": "src/pages/Inbox.tsx",
-      "line": 2538,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/Inbox.tsx",
-      "line": 2567,
-      "utility": "text-slate-500"
-    },
-    {
-      "file": "src/pages/Inbox.tsx",
-      "line": 2606,
-      "utility": "text-slate-300"
     },
     {
       "file": "src/pages/LeadTrackingPanel.tsx",
@@ -1414,7 +1399,7 @@
     {
       "file": "src/pages/follow-up/follow-up-overview.css",
       "line": 19,
-      "selector": ".fu-shell,\r\n.fu-emp-modal-backdrop,\r\n.fu-emp-fullscreen-backdrop,\r\n.fu-kt-modal-backdrop",
+      "selector": ".fu-shell,\n.fu-emp-modal-backdrop,\n.fu-emp-fullscreen-backdrop,\n.fu-kt-modal-backdrop",
       "property": "--fu-muted-light",
       "before": "#9ca3af",
       "after": "#475569",

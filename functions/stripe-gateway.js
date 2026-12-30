@@ -17,6 +17,7 @@ import { validateTemplateGateway, templateGatewayWrites } from './template-order
 import { connectKeys, connectRoute } from './stripe-connect.js';
 import { productCheckoutRequest } from './product-checkout.js';
 import { isCheckoutMethodAllowed } from './product-payment-methods.js';
+import { canAdminManageUserTarget, normalizePaymentRole } from './payment-scope.js';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { executeBilling, convertMoney } from './billing-engine.js';
 import { createBillingStore, stripUndefined, toHttpsError } from './billing-service.js';
@@ -26,7 +27,7 @@ const STRIPE_API = 'https://api.stripe.com/v1';
 const SESSIONS = 'stripeCheckoutSessions';
 const ZERO_DECIMAL = new Set(['bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga', 'pyg', 'rwf', 'ugx', 'vnd', 'vuv', 'xaf', 'xof', 'xpf']);
 const SCOPES = new Set(['super_admin', 'admin', 'user']);
-const MANAGER_ROLES = { super_admin: ['SUPER_ADMIN', 'PLATFORM_ADMIN', 'PLATFORM_FINANCE'], admin: ['SUPER_ADMIN'], user: ['ADMIN', 'SUPER_ADMIN'] };
+const MANAGER_ROLES = { super_admin: ['SUPER_ADMIN', 'PLATFORM_ADMIN', 'PLATFORM_FINANCE'], admin: ['SUPER_ADMIN'], user: ['SUPER_ADMIN'] };
 
 function cleanId(value) {
   const text = String(value ?? '').trim();
@@ -329,20 +330,20 @@ export async function fulfillCheckoutSession(db, session, extra = {}) {
 }
 
 function normalizeUserRole(user) {
-  const raw = String(user?.role || '').trim().toUpperCase();
-  if (raw === 'OWNER') return 'USER';
-  if (raw) return raw;
-  return user?.uid ? 'USER' : '';
+  return normalizePaymentRole(user);
 }
 
-function canManageScope(user, owner) {
+async function canManageScope(db, user, owner) {
   const role = normalizeUserRole(user);
   if (MANAGER_ROLES[owner.scope].includes(role)) return true;
   const bareUserTenant = String(user.tenantId || '').replace(/^workspace-/, '');
   const own = [user.uid, user.tenantId, bareUserTenant].filter(Boolean);
   const bare = owner.ownerId.replace(/^workspace-/, '');
   if (owner.scope === 'admin') return role === 'ADMIN' && (own.includes(owner.ownerId) || own.includes(bare));
-  if (owner.scope === 'user') return role === 'USER' && (own.includes(owner.ownerId) || own.includes(bare));
+  if (owner.scope === 'user') {
+    if (role === 'USER') return own.includes(owner.ownerId) || own.includes(bare);
+    if (role === 'ADMIN') return canAdminManageUserTarget(db, user, owner.ownerId);
+  }
   return false;
 }
 
@@ -354,7 +355,7 @@ export async function stripeGatewayRequest(request, { actor, db, fetcher = fetch
   if (operation === 'test') {
     const user = await actor(request);
     const owner = stripeOwner(data.scope, data.tenantId || data.ownerId);
-    if (!canManageScope(user, owner)) throw new HttpsError('permission-denied', 'You do not have permission to test this Stripe account.');
+    if (!(await canManageScope(db, user, owner))) throw new HttpsError('permission-denied', 'You do not have permission to test this Stripe account.');
     const stored = (await readStripeCredentials(db, owner)) ?? {};
     const override = data.configuration && typeof data.configuration === 'object' ? data.configuration : {};
     const secretKey = String(override.secretKey || stored.secretKey || '').trim();

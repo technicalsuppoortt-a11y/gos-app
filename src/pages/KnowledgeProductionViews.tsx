@@ -124,7 +124,10 @@ export function ProductionLiveMonitor({ assistant, conversations, readySources, 
         id: String(conv?.id || crypto.randomUUID()), name: String(conv?.customer_name || 'Customer'), initials: String(conv?.customer_name || 'CU').slice(0, 2).toUpperCase(),
         channel: (conv?.channel || 'whatsapp') as Conversation['channel'], preview: String(conv?.last_message || ''), time: conv?.updated_at ? new Date(conv.updated_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '',
         unread: 0, tags: [], stage: String(conv?.last_action?.label || (conv?.ai_state === 'handoff' ? 'NEEDED YOUR TEAM' : conv?.ai_state === 'answered' ? 'AI ANSWERED' : String(conv?.ai_state || 'LIVE').toUpperCase())),
-        source: 'Inbox', phone: String(conv?.phone || ''), email: '', location: '', assignee: '', aiAutoReply: conv?.ai_state === 'answered', takenOver: conv?.ai_state === 'handoff', followUp: false, followUpRules: [], starred: false,
+        source: 'Inbox', phone: String(conv?.phone || ''), email: '', location: '', assignee: '', aiAutoReply: conv?.ai_state === 'answered', takenOver: conv?.ai_state === 'handoff',
+        handlingMode: conv?.handling_mode === 'human_handling' || conv?.handling_mode === 'ai_paused' || conv?.handling_mode === 'ai_handling' ? conv.handling_mode : conv?.ai_state === 'handoff' ? 'human_handling' : conv?.ai_paused ? 'ai_paused' : 'ai_handling',
+        handlingHistory: [],
+        followUp: false, followUpRules: [], starred: false,
         messages: Array.isArray(msgs) ? msgs.map((m, idx) => ({ id: String(m?.id || idx), sender: (m?.actor === 'assistant' ? 'ai' : 'customer') as 'ai' | 'customer', text: String(m?.body || ''), time: '' })) : [], activity: [],
       })));
     }).catch(() => {});
@@ -151,7 +154,13 @@ export function ProductionLiveMonitor({ assistant, conversations, readySources, 
         setLiveThreads(prev => {
           const existing = prev.find(item => item.id === convId);
           const nextMsgs = [...(existing?.messages || []), { id: String(response.inbound?.id || crypto.randomUUID()), sender: 'customer' as const, text: sentText, time: nowTime }, ...(typeof response.reply?.body === 'string' ? [{ id: String(response.reply.id || crypto.randomUUID()), sender: 'ai' as const, text: response.reply.body, time: nowTime }] : [])];
-          const updated: Conversation = { id: convId, name: String(response.conversation?.customer_name || 'Knowledge studio test customer'), initials: 'KS', channel: selectedChannel as Conversation['channel'], preview: typeof response.reply?.body === 'string' ? response.reply.body : sentText, time: nowTime, unread: 0, tags: [], stage: stageLabel, source: 'Inbox', phone: String(response.conversation?.phone || ''), email: '', location: '', assignee: '', aiAutoReply: response.outcome === 'answered', takenOver: response.outcome === 'handoff', followUp: false, followUpRules: [], starred: false, messages: nextMsgs, activity: [] };
+          const updated: Conversation = {
+            id: convId, name: String(response.conversation?.customer_name || 'Knowledge studio test customer'), initials: 'KS', channel: selectedChannel as Conversation['channel'], preview: typeof response.reply?.body === 'string' ? response.reply.body : sentText, time: nowTime, unread: 0, tags: [], stage: stageLabel, source: 'Inbox', phone: String(response.conversation?.phone || ''), email: '', location: '', assignee: '',
+            aiAutoReply: response.outcome === 'answered', takenOver: response.outcome === 'handoff',
+            handlingMode: response.outcome === 'handoff' ? 'human_handling' : response.outcome === 'ai_paused' ? 'ai_paused' : 'ai_handling',
+            handlingHistory: [],
+            followUp: false, followUpRules: [], starred: false, messages: nextMsgs, activity: [],
+          };
           return [updated, ...prev.filter(item => item.id !== convId)];
         });
       }

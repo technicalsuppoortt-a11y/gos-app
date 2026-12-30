@@ -13,7 +13,20 @@ import mohamed from "../../assets/inbox/mohamed.jpg";
 export type ChannelId = "instagram" | "facebook" | "whatsapp" | "messenger" | "webchat" | "email";
 export type TagId = "new" | "interested" | "booking" | "question";
 export type Sender = "customer" | "ai" | "agent" | "note";
-export type ActivityKind = "ai" | "customer" | "tag" | "created" | "agent" | "note" | "handoff";
+export type ActivityKind = "ai" | "customer" | "tag" | "created" | "agent" | "note" | "handoff" | "pause";
+export type HandlingMode = "ai_handling" | "human_handling" | "ai_paused";
+
+export type HandlingHistoryItem = {
+  id: string;
+  action: "taken_over" | "handed_back" | "ai_paused" | "ai_resumed" | "ai_handoff" | "ai_started" | string;
+  from_mode?: HandlingMode | null;
+  to_mode: HandlingMode;
+  actor_type?: "human" | "ai" | "system";
+  actor_uid?: string | null;
+  actor_name?: string | null;
+  reason?: string | null;
+  created_at: string;
+};
 
 /** `remote` is an API path for a file the server stored (loaded with the user's token); `url` is a local preview. */
 export type Attachment = { id: string; name: string; size: number; url: string; isImage: boolean; remote?: string; mime?: string };
@@ -43,6 +56,7 @@ export type InboxMessageButton = {
 export type Message = {
   id: string;
   sender: Sender;
+  actorName?: string;
   text?: string;
   time: string;
   card?: "consultation";
@@ -87,6 +101,13 @@ export type Conversation = {
   assignee: string;
   aiAutoReply: boolean;
   aiState?: string;
+  handlingMode: HandlingMode;
+  handlingVersion?: number;
+  handledByUid?: string | null;
+  handledByName?: string | null;
+  takenOverAt?: string | null;
+  handlingHistory: HandlingHistoryItem[];
+  assistantName?: string;
   lastAction?: InboxLiveAction | null;
   takenOver: boolean;
   followUp: boolean;
@@ -165,57 +186,66 @@ export const initialConversations: Conversation[] = [];
 
 /** Fictional contacts for browser-only demos; never seed the live workspace. */
 export function demoConversations(assignee: string): Conversation[] {
-  const contact = (id: string, name: string, channel: ChannelId, avatar: string, details: Partial<Conversation>): Conversation => ({
-    id: `demo-${id}`, name, avatar, initials: name.split(' ').map(word => word[0]).join(''), channel,
-    preview: '', time: 'Just now', unread: 0, tags: [], stage: 'Interested',
-    source: channelMeta[channel].label, phone: '', email: `${id}@example.com`, location: 'Cairo, Egypt',
-    assignee, aiAutoReply: false, takenOver: true, followUp: true, followUpRules: [true, false, true],
-    starred: false, messages: [], activity: [
-      { id: `demo-${id}-created`, kind: 'created', text: `Conversation started from ${channelMeta[channel].label}`, time: 'Today, 9:00 AM' },
-    ], ...details,
-  });
+  const nowIso = Date.now();
+  const ago = (mins: number) => new Date(nowIso - mins * 60_000).toISOString();
+  const contact = (id: string, name: string, channel: ChannelId, avatar: string, details: Partial<Conversation>): Conversation => {
+    const mode: HandlingMode = details.handlingMode ?? (details.takenOver ? 'human_handling' : 'ai_handling');
+    return {
+      id: `demo-${id}`, name, avatar, initials: name.split(' ').map(word => word[0]).join(''), channel,
+      preview: '', time: 'Just now', unread: 0, tags: [], stage: 'Interested',
+      source: channelMeta[channel].label, phone: '', email: `${id}@example.com`, location: 'Cairo, Egypt',
+      assignee, aiAutoReply: mode === 'ai_handling', takenOver: mode === 'human_handling',
+      handlingMode: mode, handlingVersion: 1, handlingHistory: [], assistantName: 'Nova',
+      followUp: mode === 'ai_handling', followUpRules: [true, false, true],
+      starred: false, messages: [], activity: [
+        { id: `demo-${id}-created`, kind: 'created', text: `Conversation started from ${channelMeta[channel].label}`, time: ago(120) },
+      ], ...details,
+    };
+  };
   return [
     contact('sarah', 'Sarah Ahmed', 'whatsapp', sarah, {
-      preview: 'Thursday at 2 PM works perfectly. Is the first consultation online?', time: '2 min', unread: 2,
-      tags: ['booking', 'interested'], stage: 'Booking', phone: '+20 100 555 0142', starred: true,
+      preview: 'Yes, that would be great. What times do you have available?', time: ago(2), unread: 2,
+      tags: ['booking', 'interested'], stage: 'Booking', phone: '+20 100 555 0142', location: 'Riyadh, KSA', starred: true,
+      handlingMode: 'ai_handling', aiAutoReply: true, takenOver: false, handlingVersion: 3, assistantName: 'Nova',
       messages: [
-        { id: 'demo-sarah-1', sender: 'customer', text: 'Hi! I found your growth consultation on Instagram. I run a small skincare brand and would love some help with our launch.', time: '10:12 AM' },
-        { id: 'demo-sarah-2', sender: 'ai', text: 'Hi Sarah! Happy to help. Are you looking for support with your launch strategy, paid ads, or both?', time: '10:12 AM' },
-        { id: 'demo-sarah-3', sender: 'customer', text: 'Both, ideally. We launch next month and have a budget of around EGP 15,000 for the first campaign.', time: '10:14 AM' },
-        { id: 'demo-sarah-4', sender: 'note', text: 'Warm lead · interested in the Growth package. Discuss launch timeline during the discovery call.', time: '10:16 AM' },
-        { id: 'demo-sarah-5', sender: 'agent', text: 'Thanks for the details, Sarah. We can start with a 30-minute discovery call. Would Thursday at 2 PM Cairo time suit you?', time: '10:18 AM' },
-        { id: 'demo-sarah-6', sender: 'customer', text: 'Thursday at 2 PM works perfectly. Is the first consultation online?', time: '10:21 AM' },
+        { id: 'demo-sarah-1', sender: 'customer', text: 'Hi! I found your skincare consultation on Instagram. I run a small skincare brand and want help with our launch.', time: ago(14) },
+        { id: 'demo-sarah-2', sender: 'ai', actorName: 'Nova', text: 'Hi Sarah! Happy to help. Are you looking for support with launch strategy, paid ads, or both?', time: ago(12) },
+        { id: 'demo-sarah-3', sender: 'customer', text: 'Both ideally. We are planning to launch next month with a budget of around $3,000 for the first campaign.', time: ago(9) },
+        { id: 'demo-sarah-4', sender: 'ai', actorName: 'Nova', text: 'Great! I can help you with a launch plan, ad setup, and a clear budget allocation. Would you like to book a discovery call to go over the details?', time: ago(6) },
+        { id: 'demo-sarah-5', sender: 'customer', text: 'Yes, that would be great. What times do you have available?', time: ago(2) },
       ],
-      activity: [
-        { id: 'demo-sarah-a1', kind: 'tag', text: 'Tagged as Booking and Interested', time: '10:18 AM' },
-        { id: 'demo-sarah-a2', kind: 'handoff', text: `${assignee} took over the conversation`, time: '10:16 AM' },
-        { id: 'demo-sarah-a3', kind: 'created', text: 'New enquiry from WhatsApp Business', time: '10:12 AM' },
+      handlingHistory: [
+        { id: 'hh-s-1', action: 'ai_resumed', from_mode: 'human_handling', to_mode: 'ai_handling', actor_type: 'ai', actor_name: 'Nova', created_at: ago(18) },
+        { id: 'hh-s-2', action: 'taken_over', from_mode: 'ai_handling', to_mode: 'human_handling', actor_type: 'human', actor_name: assignee, created_at: ago(35) },
+        { id: 'hh-s-3', action: 'ai_started', from_mode: null, to_mode: 'ai_handling', actor_type: 'ai', actor_name: 'Nova', created_at: ago(68) },
       ],
+      activity: [],
     }),
-    /* Facebook demo thread disabled:
-    contact('omar', 'Omar Hassan', 'facebook', omar, {
-      preview: 'Could you send me the difference between the Starter and Growth packages?', time: '18 min', unread: 1,
-      tags: ['new', 'question'], stage: 'New Lead', location: 'Alexandria, Egypt',
-      messages: [
-        { id: 'demo-omar-1', sender: 'customer', text: 'Hello! I saw your Facebook post about the website + marketing package. Does it include an online booking page?', time: '9:35 AM' },
-        { id: 'demo-omar-2', sender: 'agent', text: 'Hi Omar, yes! Both packages include a mobile-friendly booking page. What kind of business are you building it for?', time: '9:39 AM' },
-        { id: 'demo-omar-3', sender: 'customer', text: 'A photography studio in Alexandria. We need portrait sessions and event enquiries in one place.', time: '9:42 AM' },
-        { id: 'demo-omar-4', sender: 'agent', text: 'That sounds like a great fit. We can give portrait sessions their own calendar and collect event details through a separate enquiry form.', time: '9:44 AM' },
-        { id: 'demo-omar-5', sender: 'customer', text: 'Could you send me the difference between the Starter and Growth packages?', time: '10:05 AM' },
-      ],
-    }),
-    */
     contact('lina', 'Lina Mostafa', 'instagram', lina, {
-      preview: 'Amazing, thank you! I’ll bring the brand photos to our call 😊', time: '1 hr', unread: 0,
-      tags: ['interested', 'booking'], stage: 'Customer', location: 'Giza, Egypt',
+      preview: 'Do you have the serum in stock?', time: ago(14), unread: 0,
+      tags: ['question'], stage: 'Contacted', location: 'Giza, Egypt',
+      handlingMode: 'human_handling', aiAutoReply: false, takenOver: true, handledByName: assignee, handlingVersion: 2, assistantName: 'Nova',
       messages: [
-        { id: 'demo-lina-1', sender: 'customer', text: 'Good morning! Just checking that our onboarding call is still on for tomorrow at 11?', time: '8:47 AM' },
-        { id: 'demo-lina-2', sender: 'agent', text: 'Good morning, Lina! Yes, tomorrow at 11 AM Cairo time is confirmed. Your meeting link is in the confirmation email.', time: '8:52 AM' },
-        { id: 'demo-lina-3', sender: 'customer', text: 'Found it! Is there anything I should prepare?', time: '8:55 AM' },
-        { id: 'demo-lina-4', sender: 'note', text: 'Existing customer · onboarding for the spring collection landing page. Brand brief received.', time: '8:56 AM' },
-        { id: 'demo-lina-5', sender: 'agent', text: 'Your logo, brand photos and your top three goals would be perfect. We’ll map out the landing page together during the call.', time: '8:58 AM' },
-        { id: 'demo-lina-6', sender: 'customer', text: 'Amazing, thank you! I’ll bring the brand photos to our call 😊', time: '9:02 AM' },
+        { id: 'demo-lina-1', sender: 'customer', text: 'Good morning! Do you have the serum in stock?', time: ago(22) },
+        { id: 'demo-lina-2', sender: 'agent', actorName: assignee, text: 'Good morning, Lina! Yes, we have it available and ready to ship today.', time: ago(16) },
       ],
+      handlingHistory: [
+        { id: 'hh-l-1', action: 'taken_over', from_mode: 'ai_handling', to_mode: 'human_handling', actor_type: 'human', actor_name: assignee, reason: 'manual_reply', created_at: ago(16) },
+        { id: 'hh-l-2', action: 'ai_started', from_mode: null, to_mode: 'ai_handling', actor_type: 'ai', actor_name: 'Nova', created_at: ago(25) },
+      ],
+      activity: [],
+    }),
+    contact('ahmed', 'Ahmed Fathy', 'messenger', ahmed, {
+      preview: "What's the monthly plan?", time: ago(28), unread: 1,
+      tags: ['new'], stage: 'New Lead', location: 'Cairo, Egypt',
+      handlingMode: 'ai_paused', aiAutoReply: false, takenOver: false, handlingVersion: 2, assistantName: 'Nova',
+      messages: [
+        { id: 'demo-ahmed-1', sender: 'customer', text: "Hi, what's the monthly plan and does it include onboarding?", time: ago(28) },
+      ],
+      handlingHistory: [
+        { id: 'hh-a-1', action: 'ai_paused', from_mode: 'ai_handling', to_mode: 'ai_paused', actor_type: 'human', actor_name: assignee, created_at: ago(20) },
+      ],
+      activity: [],
     }),
   ];
 }
