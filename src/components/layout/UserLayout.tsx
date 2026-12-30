@@ -50,7 +50,6 @@ import { AgencyLandingSeed } from '../../backend/agencyLanding';
 import { SupportRoutingWatcher } from './SupportRoutingWatcher';
 import { AfterFirstPaint } from '../common/AfterFirstPaint';
 import { WorkspaceLoading } from '../common/WorkspaceLoading';
-import { AskUpklickGlobalDrawer } from '../ask-upklick/AskUpklickGlobalDrawer';
 import { preloadableLazy } from '../../router/preloadableLazy';
 const HomeDashboard = preloadableLazy(() => import('../../pages/dashboard/HomeDashboard').then(module => ({ default: module.HomeDashboard })));
 const SalesDeskHost = React.lazy(() => import('../../pages/ai-sales-agent/SalesDeskHost').then(module => ({ default: module.SalesDeskHost })));
@@ -509,6 +508,5 @@ export const UserLayout: React.FC = () => {
       </main>
 
     </DashboardNavigation>
-    <AskUpklickGlobalDrawer />
   </div>;
 };
