@@ -29,7 +29,7 @@
 .fn h2,
 .fn h3,
 .fn h4 {
-  font-weight: 750;
+  font-weight: 600;
   line-height: 1.5;
   margin: 0 0 5px;
 }
@@ -41,10 +41,10 @@
   display: flex;
   gap: 9px;
   align-items: center;
-  font-size: 18px;
+  font-size: 16px;
 }
 .fn h3 {
-  font-size: 16px;
+  font-size: 15px;
 }
 .fn svg {
   color: var(--accent);
@@ -112,7 +112,7 @@
 .fn label {
   display: block;
   font-size: 13px;
-  font-weight: 560;
+  font-weight: 500;
 }
 .fn label > input,
 .fn label > select {
@@ -121,7 +121,7 @@
 .fn button,
 .fn summary {
   cursor: pointer;
-  font-weight: 650;
+  font-weight: 500;
   justify-content: center;
   transition: background 0.15s;
 }
@@ -450,7 +450,6 @@
   display: none !important;
 }
 .fn h1 {
-  font-weight: 850;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -466,7 +465,7 @@
   padding: 2px 9px;
   color: var(--accent);
   background: var(--wash);
-  font-weight: 700;
+  font-weight: 600;
 }
 .fn .fn-in,
 .fn [data-status='paid'],
@@ -587,12 +586,8 @@
 .fn .fn-toolbar:has(.fn-config[open]) {
   align-items: start;
 }
-.fn h1,
-.fn h2,
-.fn h3,
-.fn h4,
 .fn .fn-cards strong {
-  font-weight: 800 !important;
+  font-weight: 800;
 }
 .fn .fn-neutral {
   background: var(--edge);
@@ -640,7 +635,7 @@
 }
 .fn .fn-summary dd {
   margin: 0;
-  font-weight: 650;
+  font-weight: 600;
 }
 .fn-detail details .fn-line {
   display: flex;
@@ -734,16 +729,16 @@
 }
 .fn header p {
   color: var(--subtle);
-  font-size: 16px;
+  font-size: 14px;
   margin: 0;
 }
 .fn header h1 {
-  font-size: 32px;
-  line-height: 1.3;
+  font-size: 28px;
+  line-height: 1.25;
   margin: 0;
 }
 .fn nav button {
-  font-size: 18px;
+  font-size: 15px;
   color: var(--subtle);
 }
 .fn nav button svg {
@@ -795,8 +790,8 @@
 }
 .fn .fn-period form > label:first-of-type select {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   min-width: 164px;
   padding-inline-start: 42px;
 }
@@ -825,15 +820,15 @@
   margin-inline-start: -4px;
 }
 .fn .fn-kpis h4 {
-  font-size: clamp(11px, 11.5cqi, 15px);
-  font-weight: 650 !important;
+  font-size: clamp(11px, 11.5cqi, 13px);
+  font-weight: 500;
   margin: 4px 0 2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .fn .fn-kpis .fn-figure {
-  font-size: clamp(16px, 17cqi, 23px);
+  font-size: clamp(15px, 17cqi, 24px);
   line-height: 1.35;
   white-space: nowrap;
 }
@@ -863,20 +858,17 @@
   overflow: hidden;
   min-height: 180px;
 }
-.fn .fn-cash h3 {
-  font-size: 18px;
-}
 .fn .fn-cash strong {
   display: block;
-  font-size: 27px;
+  font-size: 26px;
   font-weight: 800;
   line-height: 1.4;
 }
 .fn .fn-cash strong span {
-  font-size: 18px;
+  font-size: 16px;
 }
 .fn .fn-cash small {
-  font-size: 14px;
+  font-size: 12px;
 }
 .fn .fn-cash > .fn-tile {
   position: absolute;
@@ -935,7 +927,7 @@
   background: transparent;
   padding: 2px 0;
   text-align: start;
-  font-size: 13.5px;
+  font-size: 13px;
   min-height: 38px;
   list-style: none;
 }
@@ -959,7 +951,7 @@
   height: 32px;
 }
 .fn-item bdi {
-  font-weight: 750;
+  font-weight: 600;
   white-space: nowrap;
 }
 .fn .fn-alert {
@@ -1010,7 +1002,7 @@
   border-radius: 50%;
   width: 66%;
   height: 66%;
-  font-weight: 750;
+  font-weight: 600;
   line-height: 1.4;
 }
 .fn-ring bdi {
@@ -1034,7 +1026,7 @@
   flex: 1;
 }
 .fn-donut li bdi {
-  font-weight: 700;
+  font-weight: 600;
 }
 .fn-advice {
   display: flex;
@@ -1050,7 +1042,7 @@
 }
 .fn-advice p {
   margin: 0;
-  font-size: 15px;
+  font-size: 13.5px;
 }
 .fn .fn-advice button {
   border-radius: 24px;
@@ -1076,8 +1068,8 @@
   line-height: 1.3;
 }
 .fn-chat-head h2 small {
-  font-weight: 500;
-  font-size: 13px;
+  font-weight: 400;
+  font-size: 12px;
 }
 .fn-chat-head .fn-badge i {
   background: currentColor;
@@ -1106,15 +1098,15 @@
   cursor: pointer;
 }
 .fn-hello {
-  font-size: 17px;
+  font-size: 14px;
   line-height: 1.6;
 }
 .fn-hello p {
   margin: 0;
 }
 .fn .fn-messages > button {
-  font-size: 14.5px;
-  gap: 14px;
+  font-size: 13.5px;
+  gap: 12px;
   margin-block: 8px;
   flex-wrap: nowrap;
 }
@@ -1214,23 +1206,20 @@
   }
 }
 
-/* Desktop keeps the proportions of the 1450px design and scales with the available width (--z). */
 .fn {
   width: calc(100% + 40px);
   max-width: none;
   margin-inline: -20px;
   padding-inline: 4px;
 }
-.fn > :is(header, .fn-layout) {
-  zoom: var(--z, 1);
-}
 .fn .fn-layout {
-  grid-template-columns: minmax(0, 1fr) 327px;
+  --chat: clamp(262px, 22cqi, 327px);
+  grid-template-columns: minmax(0, 1fr) var(--chat);
   gap: 20px;
 }
 .fn .fn-chat {
   top: 0;
-  height: clamp(520px, calc((100dvh - 146px) / var(--z, 1)), 742px);
+  height: clamp(520px, calc(100dvh - 146px), 742px);
   max-height: none;
   padding: 20px;
 }
@@ -1240,7 +1229,7 @@
 }
 .fn .fn-chat-head h2 {
   white-space: nowrap;
-  font-size: 18px;
+  font-size: 16px;
 }
 .fn-chat-head .fn-badge {
   white-space: nowrap;
@@ -1303,10 +1292,6 @@
     margin-inline: 0;
   }
 }
-/* The Arabic web font stops at weight 600; a hairline gives titles and figures the design's bold. */
-[dir='rtl'] .fn :is(h1, h2, h3, .fn-figure, nav button[aria-current], .fn-cash strong) {
-  -webkit-text-stroke: 0.4px currentColor;
-}
 .fn .fn-near {
   display: block;
   color: var(--subtle);
@@ -1326,18 +1311,18 @@
   }
   .fn > header.fn-row {
     margin-block: 0;
-    padding-inline-end: 347px;
+    padding-inline-end: calc(clamp(262px, 22cqi, 327px) + 20px);
   }
   .fn .fn-period {
     position: absolute;
     top: -58px;
-    inset-inline-end: 347px;
+    inset-inline-end: calc(var(--chat) + 20px);
     margin: 0;
     z-index: 2;
   }
   .fn .fn-chat {
     margin-top: -66px;
-    height: clamp(520px, calc((100dvh - 78px) / var(--z, 1)), 860px);
+    height: clamp(520px, calc(100dvh - 78px), 860px);
     padding: 16px;
   }
   .fn .fn-kpis .fn-card {
@@ -1387,6 +1372,54 @@
     margin-bottom: -28px;
   }
 }
+/* Small laptops: keep labels whole beside the ring and the status badge. */
+@container (min-width:901px) and (max-width:1250px) {
+  .fn .fn-donut {
+    gap: 10px;
+  }
+  .fn .fn-ring {
+    width: 104px;
+  }
+  .fn .fn-ring bdi {
+    font-size: 14px;
+  }
+  .fn .fn-donut ul {
+    font-size: 12px;
+  }
+  .fn .fn-donut li span {
+    overflow-wrap: normal;
+  }
+  .fn .fn-chat-head {
+    gap: 6px;
+  }
+  .fn .fn-chat-head > svg {
+    width: 24px;
+  }
+  .fn .fn-chat-head h2 {
+    font-size: 15px;
+  }
+  .fn .fn-chat-head .fn-badge {
+    font-size: 11px;
+    padding-inline: 7px;
+  }
+}
+@media (max-height: 940px) {
+  @container (min-width:901px) {
+    .fn :is(.fn-wide, .fn-three) {
+      margin-block: 8px;
+    }
+    .fn .fn-three > .fn-card {
+      padding-block: 7px;
+    }
+    .fn .fn-advice {
+      margin-top: 8px;
+      padding-block: 7px;
+    }
+    .fn .fn-extra {
+      margin: 4px 0 0;
+    }
+  }
+}
 @media (max-height: 760px) {
   .fn {
     margin-top: -14px;
@@ -1394,7 +1427,51 @@
   }
   @container (min-width:901px) {
     .fn .fn-kpis .fn-card {
-      padding-block: 6px 4px;
+      padding: 5px 9px 4px;
+      line-height: 1.4;
+    }
+    .fn .fn-kpis .fn-tile {
+      width: 24px;
+      height: 24px;
+    }
+    .fn .fn-kpis h4 {
+      margin: 0;
+    }
+    .fn nav button {
+      padding-block: 6px;
+    }
+    .fn .fn-wide > .fn-card {
+      padding-block: 8px;
+    }
+    .fn .fn-cash {
+      min-height: 0;
+    }
+    .fn .fn-cash > svg {
+      height: 34px;
+    }
+    .fn :is(.fn-wide, .fn-three) {
+      margin-block: 7px;
+    }
+    .fn .fn-three > .fn-card {
+      padding-block: 5px;
+    }
+    .fn :is(button, summary).fn-item {
+      min-height: 32px;
+      padding-block: 0;
+    }
+    .fn .fn-item .fn-tile {
+      width: 32px;
+      height: 26px;
+    }
+    .fn .fn-advice {
+      margin-top: 7px;
+      padding-block: 7px;
+    }
+    .fn .fn-advice > svg {
+      width: 64px;
+    }
+    .fn .fn-messages > button {
+      margin-block: 5px;
     }
     .fn .fn-kpis .fn-figure {
       line-height: 1.2;

@@ -56,17 +56,6 @@ function Center({ demo, writable, name }: { demo: boolean; writable: boolean; na
     return () => clearTimeout(timer)
   }, [success, version])
   useEffect(() => change(site), [site])
-  const root = useRef<HTMLElement>(null)
-  useEffect(() => {
-    const section = root.current
-    if (!section) return
-    const observer = new ResizeObserver(([{ contentRect }]) => {
-      const width = contentRect.width
-      section.style.setProperty('--z', String(width > 900 ? Math.max(0.68, Math.min(1, width / 1450)) : 1))
-    })
-    observer.observe(section)
-    return () => observer.disconnect()
-  }, [])
   const [separate, split] = useState(false)
   const locked = useRef(false)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -195,7 +184,7 @@ function Center({ demo, writable, name }: { demo: boolean; writable: boolean; na
         browse: (tab, filter = '', from = '', to = '') => navigate({ tab, filter, from, to }),
       }}
     >
-      <section className="fn" dir={uiDirection()} ref={root}>
+      <section className="fn" dir={uiDirection()}>
         <dialog
           ref={dialog}
           aria-label={t('Confirm')}
@@ -213,7 +202,7 @@ function Center({ demo, writable, name }: { demo: boolean; writable: boolean; na
           </form>
         </dialog>
         <header className="fn-row">
-          <Database size={44} />
+          <Database size={36} />
           <div>
             <h1>
               {t('Finance')} {!writable && !demo && <span className="fn-badge">{t('Read only')}</span>}
