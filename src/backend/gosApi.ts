@@ -621,7 +621,7 @@ export const gosApi = {
   smartReply: (question: string) => meteredRequest<{ test: PlaygroundTest }>({ action: 'inboxSmartReply', payload: { question } }),
   grade: (testId: string, verdict: string, note = '') => gosRequest<{ test: PlaygroundTest }>(`/ai/playground/${id(testId)}/grade`, { method: 'POST', body: { verdict, note } }),
   copilotConversations: (signal?: AbortSignal) => gosRequest<{ conversations: ApiRecord[] }>('/ai/copilot/conversations', { signal }),
-  copilot: (body: CopilotInput, signal?: AbortSignal) => gosRequest<CopilotResponse>('/ai/copilot', { method: 'POST', body, signal }),
+  copilot: (body: CopilotInput, signal?: AbortSignal) => gosRequest<CopilotResponse>('/ai/copilot', { method: 'POST', body, signal, timeoutMs: 120000 }),
   copilotStream: async (body: CopilotInput, handlers: GosStreamHandlers = {}, signal?: AbortSignal): Promise<CopilotResponse> => {
     try {
       return await gosStreamRequest<CopilotResponse>('/ai/copilot/stream', body, handlers, signal);
@@ -635,14 +635,14 @@ export const gosApi = {
     }
   },
   submitCopilotAction: async (body: CopilotActionInput, signal?: AbortSignal) => {
-    const res = await gosRequest<{ ok: boolean; kind: CopilotFormKind; formId?: string | null; recordId?: string; message: string; href?: string; hrefLabel?: string; leads?: ApiRecord[] | null; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; createdProducts?: ApiRecord[] | null; createdCalendar?: ApiRecord | null; conversation?: ApiRecord | null }>('/ai/copilot/action', { method: 'POST', body, signal });
+    const res = await gosRequest<{ ok: boolean; kind: CopilotFormKind; formId?: string | null; recordId?: string; message: string; href?: string; hrefLabel?: string; leads?: ApiRecord[] | null; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; createdProducts?: ApiRecord[] | null; createdCalendar?: ApiRecord | null; conversation?: ApiRecord | null }>('/ai/copilot/action', { method: 'POST', body, signal, timeoutMs: 180000 });
     if (typeof window !== 'undefined' && (body.kind === 'update_assistant' || body.kind === 'create_knowledge')) {
       window.dispatchEvent(new Event('gos:ai-status-changed'));
     }
     return res;
   },
-  transcribeCopilotAudio: (body: { audio: string; format: string; language?: string } | FormData, signal?: AbortSignal) => gosRequest<{ transcript: string }>('/ai/copilot/transcribe', { method: 'POST', body, signal }),
-  copilotVoice: (body: { audio: string; format: string; conversationId?: string; requestId?: string; focus?: string; thinkingLevel?: CopilotThinkingLevel; replyStyle?: CopilotReplyStyle; useEmojis?: boolean; uiLanguage?: string; language?: string; isNewConversation?: boolean; history?: CopilotHistoryMessage[] }, signal?: AbortSignal) => gosRequest<ApiRecord>('/ai/copilot/voice', { method: 'POST', body, signal }),
+  transcribeCopilotAudio: (body: { audio: string; format: string; language?: string } | FormData, signal?: AbortSignal) => gosRequest<{ transcript: string }>('/ai/copilot/transcribe', { method: 'POST', body, signal, timeoutMs: 180000 }),
+  copilotVoice: (body: { audio: string; format: string; conversationId?: string; requestId?: string; focus?: string; thinkingLevel?: CopilotThinkingLevel; replyStyle?: CopilotReplyStyle; useEmojis?: boolean; uiLanguage?: string; language?: string; isNewConversation?: boolean; history?: CopilotHistoryMessage[] }, signal?: AbortSignal) => gosRequest<ApiRecord>('/ai/copilot/voice', { method: 'POST', body, signal, timeoutMs: 180000 }),
   copilotVoiceStream: async (body: { audio: string; format: string; conversationId?: string; requestId?: string; focus?: string; thinkingLevel?: CopilotThinkingLevel; replyStyle?: CopilotReplyStyle; useEmojis?: boolean; uiLanguage?: string; language?: string; isNewConversation?: boolean; history?: CopilotHistoryMessage[] }, handlers: GosStreamHandlers = {}, signal?: AbortSignal): Promise<ApiRecord> => {
     try {
       return await gosStreamRequest<ApiRecord>('/ai/copilot/voice/stream', body, handlers, signal);
@@ -657,7 +657,7 @@ export const gosApi = {
   submitFunnelFeedback: (assetId: string, body: { rating: -1 | 0 | 1; note?: string }) =>
     gosRequest<{ ok: boolean; rating: number; lessonsCount: number }>(`/ai/copilot/funnels/${id(assetId)}/feedback`, { method: 'POST', body }),
   evolveFunnel: (assetId: string, body: { instruction: string; brief?: Record<string, string>; uiLanguage?: string }) =>
-    gosRequest<{ ok: boolean; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; message: string }>(`/ai/copilot/funnels/${id(assetId)}/evolve`, { method: 'POST', body }),
+    gosRequest<{ ok: boolean; asset?: ApiRecord | null; summary?: CopilotAssetSummary | null; message: string }>(`/ai/copilot/funnels/${id(assetId)}/evolve`, { method: 'POST', body, timeoutMs: 180000 }),
   conversations: (signal?: AbortSignal) => statusRead<{ conversations: ApiRecord[] }>('/inbox/conversations', 3000, signal),
   conversation: (conversationId: string, signal?: AbortSignal) => {
     signal?.throwIfAborted();
@@ -739,7 +739,7 @@ export const gosApi = {
     const form = new FormData();
     form.append('conversationId', conversationId);
     form.append('file', file);
-    return gosRequest<{ attachment: { id: string; conversation_id: string; filename: string; mime_type: string; kind: string; size_bytes: number; excerpt: string } }>('/ai/copilot/attachments', { method: 'POST', body: form });
+    return gosRequest<{ attachment: { id: string; conversation_id: string; filename: string; mime_type: string; kind: string; size_bytes: number; excerpt: string } }>('/ai/copilot/attachments', { method: 'POST', body: form, timeoutMs: 180000 });
   },
   updateCopilotConversation: (conversationId: string, body: { title?: string; pinned?: boolean }) =>
     gosRequest<{ conversation: ApiRecord }>(`/ai/copilot/conversations/${id(conversationId)}`, { method: 'PATCH', body }),
