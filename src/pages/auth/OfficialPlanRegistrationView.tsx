@@ -378,17 +378,25 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
         <section className="flex min-h-[100dvh] flex-col justify-between bg-white px-5 py-4 dark:bg-[#141522] sm:px-9 lg:px-12 xl:px-16">
           <header className="flex w-full items-center justify-between gap-3">
             <Link to="/upklick-official" className="flex min-w-0 items-center gap-2.5 no-underline">
-              <span
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl font-bold text-white shadow-lg"
-                style={{
-                  background: '#7C3AED',
-                  boxShadow: '0 7px 20px rgba(124,58,237,0.25)',
-                }}
-              >
-                <img src="/upclick-mark.svg" width="32" height="32" alt="" />
-              </span>
-              <span className="truncate text-[20px] font-extrabold tracking-tight text-slate-900 dark:text-white">
-                UpKlick
+              <img
+                src="/upclick-mark.svg"
+                alt=""
+                width={34}
+                height={34}
+                className="h-8 w-8 shrink-0 object-contain sm:h-9 sm:w-9"
+              />
+              <span className="flex min-w-0 flex-col leading-none">
+                <span className="truncate text-[19px] font-extrabold tracking-tight text-slate-900 dark:text-white">
+                  Upklick
+                </span>
+                <span className="mt-0.5 truncate text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                  {t4(lang, {
+                    en: 'Ideas to Impact',
+                    ar: 'أفكار تصنع أثراً',
+                    nl: 'Van idee tot impact',
+                    de: 'Von der Idee zur Wirkung',
+                  })}
+                </span>
               </span>
             </Link>
 
@@ -575,10 +583,10 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
                   <div className={planKey === 'affiliate-partner' ? 'space-y-3' : 'grid gap-3 sm:grid-cols-2'}>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
                       {t4(lang, { en: 'Full Name', ar: 'الاسم الكامل', nl: 'Volledige naam', de: 'Vollständiger Name' })}
-                      <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                      <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 transition-colors transition-shadow focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 dark:border-slate-700 dark:bg-[#191a27] dark:focus-within:border-violet-400 dark:focus-within:ring-violet-400/25">
                         <UserIcon size={16} className="shrink-0 text-slate-400" />
                         <input
-                          className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                          className="w-full border-0 bg-transparent text-sm text-slate-900 shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none placeholder:text-slate-400 dark:text-white"
                           type="text"
                           required
                           minLength={2}
@@ -596,12 +604,13 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
                         {planKey === 'saas-agency'
                           ? t4(lang, { en: 'Agency / Brand Name', ar: 'اسم الوكالة / العلامة', nl: 'Bureau / merknaam', de: 'Agentur- / Markenname' })
                           : t4(lang, { en: 'Business Name', ar: 'اسم النشاط التجاري', nl: 'Bedrijfsnaam', de: 'Firmenname' })}
-                        <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                        <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 transition-colors transition-shadow focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 dark:border-slate-700 dark:bg-[#191a27] dark:focus-within:border-violet-400 dark:focus-within:ring-violet-400/25">
                           <Building2 size={16} className="shrink-0 text-slate-400" />
                           <input
-                            className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                            className="w-full border-0 bg-transparent text-sm text-slate-900 shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none placeholder:text-slate-400 dark:text-white"
                             type="text"
                             maxLength={100}
+                            autoComplete="organization"
                             value={businessName}
                             onChange={e => setBusinessName(e.target.value)}
                             placeholder={planKey === 'saas-agency' ? 'Nova Agency' : 'Apex Studio'}
@@ -614,10 +623,10 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
                   <div className={planKey === 'affiliate-partner' ? 'space-y-3' : 'grid gap-3 sm:grid-cols-2'}>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
                       {t4(lang, { en: 'Email', ar: 'البريد الإلكتروني', nl: 'E-mailadres', de: 'E-Mail-Adresse' })}
-                      <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                      <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 transition-colors transition-shadow focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 dark:border-slate-700 dark:bg-[#191a27] dark:focus-within:border-violet-400 dark:focus-within:ring-violet-400/25">
                         <Mail size={16} className="shrink-0 text-slate-400" />
                         <input
-                          className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                          className="w-full border-0 bg-transparent text-sm text-slate-900 shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none placeholder:text-slate-400 dark:text-white"
                           type="email"
                           dir="ltr"
                           required
@@ -638,13 +647,14 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
                           nl: planKey === 'business-setup' ? 'WhatsApp / Telefoon' : 'Telefoon / WhatsApp',
                           de: planKey === 'business-setup' ? 'WhatsApp / Telefon' : 'Telefon / WhatsApp',
                         })}
-                        <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                        <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 transition-colors transition-shadow focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 dark:border-slate-700 dark:bg-[#191a27] dark:focus-within:border-violet-400 dark:focus-within:ring-violet-400/25">
                           <Phone size={16} className="shrink-0 text-slate-400" />
                           <input
-                            className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                            className="w-full border-0 bg-transparent text-sm text-slate-900 shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none placeholder:text-slate-400 dark:text-white"
                             type="tel"
                             dir="ltr"
                             maxLength={40}
+                            autoComplete="tel"
                             value={phone}
                             onChange={e => setPhone(e.target.value)}
                             placeholder="+20 100 000 0000"
@@ -658,12 +668,13 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
                     <div className="grid gap-3 sm:grid-cols-2">
                       <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
                         {t4(lang, { en: 'Niche / Goal', ar: 'المجال / الهدف', nl: 'Niche / doel', de: 'Nische / Ziel' })}
-                        <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                        <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 transition-colors transition-shadow focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 dark:border-slate-700 dark:bg-[#191a27] dark:focus-within:border-violet-400 dark:focus-within:ring-violet-400/25">
                           <Sparkles size={16} className="shrink-0 text-slate-400" />
                           <input
-                            className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                            className="w-full border-0 bg-transparent text-sm text-slate-900 shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none placeholder:text-slate-400 dark:text-white"
                             type="text"
                             maxLength={180}
+                            autoComplete="off"
                             value={businessNiche}
                             onChange={e => setBusinessNiche(e.target.value)}
                             placeholder={t4(lang, { en: 'e.g. Coaching, E-commerce', ar: 'مثال: استشارات، متجر', nl: 'bijv. Coaching', de: 'z. B. Coaching' })}
@@ -672,12 +683,13 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
                       </label>
                       <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
                         {t4(lang, { en: 'Preferred Call Time (Optional)', ar: 'الوقت المفضل للمكالمة (اختياري)', nl: 'Voorkeurstijd (optioneel)', de: 'Wunschzeit (optional)' })}
-                        <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                        <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 transition-colors transition-shadow focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 dark:border-slate-700 dark:bg-[#191a27] dark:focus-within:border-violet-400 dark:focus-within:ring-violet-400/25">
                           <CalendarDays size={16} className="shrink-0 text-slate-400" />
                           <input
-                            className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                            className="w-full border-0 bg-transparent text-sm text-slate-900 shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none placeholder:text-slate-400 dark:text-white"
                             type="text"
                             maxLength={240}
+                            autoComplete="off"
                             value={setupCallNotes}
                             onChange={e => setSetupCallNotes(e.target.value)}
                             placeholder={t4(lang, { en: 'e.g. Weekdays 2–5 PM', ar: 'مثال: مساءً بتوقيت القاهرة', nl: 'bijv. Werkdagen middag', de: 'z. B. Werktags nachmittags' })}
@@ -696,13 +708,14 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
                           nl: 'Promotiekanaal / Website of social profiel',
                           de: 'Werbekanal / Website oder Social-Profil',
                         })}
-                        <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                        <span className="login-input-wrap mt-1 flex h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 transition-colors transition-shadow focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 dark:border-slate-700 dark:bg-[#191a27] dark:focus-within:border-violet-400 dark:focus-within:ring-violet-400/25">
                           <Globe size={16} className="shrink-0 text-slate-400" />
                           <input
-                            className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                            className="w-full border-0 bg-transparent text-sm text-slate-900 shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none placeholder:text-slate-400 dark:text-white"
                             type="text"
                             required
                             maxLength={300}
+                            autoComplete="off"
                             value={promotionChannel}
                             onChange={e => { setPromotionChannel(e.target.value); if (localError) setLocalError(''); }}
                             placeholder="https://youtube.com/@yourchannel"
@@ -716,14 +729,17 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
                           nl: 'Hoe wilt u UpKlick promoten? (optioneel)',
                           de: 'Wie möchten Sie UpKlick bewerben? (optional)',
                         })}
-                        <input
-                          className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-[#7C3AED] dark:border-slate-700 dark:bg-[#191a27] dark:text-white"
-                          type="text"
-                          maxLength={500}
-                          value={promotionPlan}
-                          onChange={e => setPromotionPlan(e.target.value)}
-                          placeholder={t4(lang, { en: 'YouTube tutorials, agency clients, email list…', ar: 'فيديوهات تعليمية، عملاء الوكالة، قائمة بريدية…', nl: 'Video’s, klanten, e-maillijst…', de: 'Videos, Kunden, E-Mail-Liste…' })}
-                        />
+                        <span className="login-input-wrap mt-1 flex h-11 items-center rounded-xl border border-slate-200 bg-white px-3 transition-colors transition-shadow focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 dark:border-slate-700 dark:bg-[#191a27] dark:focus-within:border-violet-400 dark:focus-within:ring-violet-400/25">
+                          <input
+                            className="w-full border-0 bg-transparent text-sm text-slate-900 shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none placeholder:text-slate-400 dark:text-white"
+                            type="text"
+                            maxLength={500}
+                            autoComplete="off"
+                            value={promotionPlan}
+                            onChange={e => setPromotionPlan(e.target.value)}
+                            placeholder={t4(lang, { en: 'YouTube tutorials, agency clients, email list…', ar: 'فيديوهات تعليمية، عملاء الوكالة، قائمة بريدية…', nl: 'Video’s, klanten, e-maillijst…', de: 'Videos, Kunden, E-Mail-Liste…' })}
+                          />
+                        </span>
                       </label>
                     </>
                   )}
@@ -731,10 +747,10 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
                       {t4(lang, { en: 'Password', ar: 'كلمة المرور', nl: 'Wachtwoord', de: 'Passwort' })}
-                      <span className="login-input-wrap mt-1 flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                      <span className="login-input-wrap mt-1 flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 transition-colors transition-shadow focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 dark:border-slate-700 dark:bg-[#191a27] dark:focus-within:border-violet-400 dark:focus-within:ring-violet-400/25">
                         <LockKeyhole size={16} className="shrink-0 text-slate-400" />
                         <input
-                          className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                          className="w-full border-0 bg-transparent text-sm text-slate-900 shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none placeholder:text-slate-400 dark:text-white"
                           type={showPassword ? 'text' : 'password'}
                           dir="ltr"
                           required
@@ -758,10 +774,10 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
 
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
                       {t4(lang, { en: 'Confirm Password', ar: 'تأكيد كلمة المرور', nl: 'Bevestig wachtwoord', de: 'Passwort bestätigen' })}
-                      <span className="login-input-wrap mt-1 flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-[#191a27]">
+                      <span className="login-input-wrap mt-1 flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 transition-colors transition-shadow focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 dark:border-slate-700 dark:bg-[#191a27] dark:focus-within:border-violet-400 dark:focus-within:ring-violet-400/25">
                         <LockKeyhole size={16} className="shrink-0 text-slate-400" />
                         <input
-                          className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                          className="w-full border-0 bg-transparent text-sm text-slate-900 shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none placeholder:text-slate-400 dark:text-white"
                           type={showConfirmPassword ? 'text' : 'password'}
                           dir="ltr"
                           required
@@ -827,10 +843,10 @@ export const OfficialPlanRegistrationView: React.FC<OfficialPlanRegistrationView
             )}
           </motion.div>
 
-          <footer className="mt-4 flex flex-wrap items-center justify-between gap-y-2 text-[11px] text-slate-400">
-            <span>© 2026 UpKlick</span>
+          <footer className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[11px] text-slate-400">
+            <span>© 2026 Upklick</span>
             <LegalLinks language={currentLang} />
-            <Link to="/data-deletion">
+            <Link to="/data-deletion" className="hover:text-slate-600 dark:hover:text-slate-200">
               {t4(lang, { en: 'Data Deletion', ar: 'حذف البيانات', nl: 'Gegevens verwijderen', de: 'Datenlöschung' })}
             </Link>
           </footer>

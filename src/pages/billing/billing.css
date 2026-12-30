@@ -115,6 +115,15 @@ html.dark .bl, html.dark .bl-scrim {
 .bl-btn.block { width: 100%; }
 .bl-spin { animation: bl-spin 1s linear infinite; }
 .bl-input, .bl select.bl-input, .bl-modal .bl-input { width: 100%; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--bl-border-strong); background: var(--bl-surface-2); color: var(--bl-text); font: inherit; font-size: 13.5px; transition: border-color .2s, box-shadow .2s, background .2s; color-scheme: light; }
+/* Prevent double nested border when DashboardSelect (BookingSelect) receives .bl-input */
+.bl .bk-select.bl-input,
+.bl-modal .bk-select.bl-input { display: block; width: 100%; height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.bl .bk-select.bl-input .bk-select-trigger,
+.bl-modal .bk-select.bl-input .bk-select-trigger { width: 100%; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--bl-border-strong); background: var(--bl-surface-2); color: var(--bl-text); font: inherit; font-size: 13.5px; box-shadow: none; transition: border-color .2s, box-shadow .2s, background .2s; }
+.bl .bk-select.bl-input .bk-select-trigger:focus,
+.bl .bk-select.bl-input .bk-select-trigger:focus-visible,
+.bl-modal .bk-select.bl-input .bk-select-trigger:focus,
+.bl-modal .bk-select.bl-input .bk-select-trigger:focus-visible { outline: none; border-color: var(--bl-accent); box-shadow: 0 0 0 3px var(--bl-accent-soft); background: var(--bl-surface); }
 html.dark .bl-input { color-scheme: dark; }
 .bl-input:focus { outline: none; border-color: var(--bl-accent); box-shadow: 0 0 0 3px var(--bl-accent-soft); background: var(--bl-surface); }
 textarea.bl-input { height: auto; min-height: 72px; padding: 10px 12px; resize: vertical; }
@@ -127,8 +136,15 @@ textarea.bl-input { height: auto; min-height: 72px; padding: 10px 12px; resize: 
 
 /* ───────── form layout (modal) ───────── */
 .bl-form { display: grid; gap: 16px; }
-.bl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.bl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.bl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.bl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.bl-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: start; }
+@media (max-width: 768px) {
+  .bl-grid-4, .bl-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .bl-grid-4, .bl-grid-3, .bl-grid-2 { grid-template-columns: 1fr; }
+}
 .bl-field { display: grid; gap: 6px; min-width: 0; }
 .bl-field > span, .bl-label { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--bl-muted); }
 .bl-field small { color: var(--bl-faint); font-size: 11.5px; }

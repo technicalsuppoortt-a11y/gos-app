@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import './admin-users-redesign.css';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -14,13 +15,13 @@ import {
   Gem,
   Gift,
   Infinity as InfinityIcon,
-  LayoutGrid,
   Link2,
+  LoaderCircle,
   Pencil,
+  Percent,
   Plus,
   RefreshCw,
   Search,
-  Settings,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -34,6 +35,8 @@ import { Combobox } from '../../components/ui/Combobox';
 import { safeDate } from '../../utils/safeDate';
 import { showToast } from '../../utils/toast';
 import type { BillingPlan } from '../../backend/billing';
+import { useAffiliateProgramSettings } from '../../backend/affiliates';
+import { AdminPermissionsPicker } from '../../components/permissions/AdminPermissionsPicker';
 import type { Invite } from './onboarding-store';
 import {
   ALL_AGENCY_TAB_IDS,
@@ -43,14 +46,11 @@ import {
 } from './agencyAccountTemplates';
 import { AgencyPermissionsSelector } from './AdminUsersSections';
 import {
-  ADMIN_MAIN_TABS,
-  ADMIN_SETTINGS_TABS,
-  ALL_ADMIN_SETTINGS_IDS,
   ALL_ADMIN_TAB_IDS,
   buildRegistrationPageUrl,
   generateRegistrationLinkSlug,
-  isFullAdminAccess,
   normalizeAdminPermissions,
+  normalizeResellerAdminPermissions,
   resolveAdminPermissionsForUser,
   sanitizeRegistrationLinkSlug,
   t4,
@@ -190,323 +190,23 @@ function RegistrationModalShell({
 }
 
 /* ==========================================================================
-   Admin Dashboard Permissions Selector (صلاحيات لوحة تحكم الأدمن)
+   Admin Dashboard Permissions Selector (Reusable AdminPermissionsPicker)
    ========================================================================== */
 export function AdminPermissionsSelector({
   permissions,
   onChange,
+  excludePlatformOnly = false,
 }: {
   permissions: string[];
   onChange: (next: string[]) => void;
+  excludePlatformOnly?: boolean;
 }) {
-  const lang = useUILanguage();
-  const ar = lang.startsWith('ar');
-  const dir = ar ? 'rtl' : 'ltr';
-  const selectedSet = useMemo(() => new Set(permissions), [permissions]);
-
-  const togglePermission = (id: string) => {
-    const next = new Set(selectedSet);
-
-    if (id === 'settings') {
-      if (next.has('settings')) {
-        next.delete('settings');
-        for (const sid of ALL_ADMIN_SETTINGS_IDS) next.delete(sid);
-      } else {
-        next.add('settings');
-        for (const sid of ALL_ADMIN_SETTINGS_IDS) next.add(sid);
-      }
-    } else if (id.startsWith('admin-settings:')) {
-      if (next.has(id)) {
-        next.delete(id);
-        const anyRemainingSetting = ALL_ADMIN_SETTINGS_IDS.some((sid) =>
-          next.has(sid),
-        );
-        if (!anyRemainingSetting) next.delete('settings');
-      } else {
-        next.add(id);
-        next.add('settings');
-      }
-    } else {
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-    }
-
-    if (next.size === 0) {
-      showToast.info(
-        t4(lang, {
-          en: 'At least one Admin dashboard tab must remain enabled.',
-          ar: 'يجب الإبقاء على تبويب واحد مفعل على الأقل في لوحة تحكم الأدمن.',
-          nl: 'Er moet ten minste één beheerdersdashboardtabblad ingeschakeld blijven.',
-          de: 'Mindestens ein Admin-Dashboard-Tab muss aktiviert bleiben.',
-        }),
-      );
-      return;
-    }
-
-    onChange(ALL_ADMIN_TAB_IDS.filter((item) => next.has(item)));
-  };
-
-  const toggleMainCategory = () => {
-    const allMainSelected = ADMIN_MAIN_TABS.every((m) => selectedSet.has(m.id));
-    if (allMainSelected) {
-      onChange(['dashboard']);
-    } else {
-      onChange([...ALL_ADMIN_TAB_IDS]);
-    }
-  };
-
-  const toggleSettingsCategory = () => {
-    const allSettingsSelected = ADMIN_SETTINGS_TABS.every((s) =>
-      selectedSet.has(s.id),
-    );
-    const next = new Set(selectedSet);
-    if (allSettingsSelected) {
-      next.delete('settings');
-      for (const sid of ALL_ADMIN_SETTINGS_IDS) next.delete(sid);
-      if (next.size === 0) next.add('dashboard');
-    } else {
-      next.add('settings');
-      for (const sid of ALL_ADMIN_SETTINGS_IDS) next.add(sid);
-    }
-    onChange(ALL_ADMIN_TAB_IDS.filter((item) => next.has(item)));
-  };
-
-  const mainEnabledCount = ADMIN_MAIN_TABS.filter((m) =>
-    selectedSet.has(m.id),
-  ).length;
-  const settingsEnabledCount = ADMIN_SETTINGS_TABS.filter((s) =>
-    selectedSet.has(s.id),
-  ).length;
-
-  const operationsPreset = [
-    'dashboard',
-    'tools',
-    'users',
-    'admin-center',
-    'business-assets',
-    'conversations',
-    'support',
-    'settings',
-    'admin-settings:workspace',
-    'admin-settings:integrations',
-    'admin-settings:domains',
-  ];
-
-  const billingPreset = [
-    'dashboard',
-    'plans',
-    'analytics',
-    'support',
-    'settings',
-    'admin-settings:transactions',
-    'admin-settings:events',
-  ];
-
-  const minimalPreset = [
-    'dashboard',
-    'support',
-    'settings',
-    'admin-settings:security',
-  ];
-
-  const matchesExact = (preset: string[]) =>
-    preset.length === permissions.length &&
-    preset.every((id) => selectedSet.has(id));
-
   return (
-    <div className="au-perm-box" dir={dir}>
-      <div className="au-perm-box-head">
-        <div className="au-perm-box-title">
-          <ShieldCheck size={15} />
-          <span>
-            {t4(lang, {
-              en: 'Admin Dashboard Permissions',
-              ar: 'صلاحيات لوحة تحكم الأدمن',
-              nl: 'Rechten voor beheerdersdashboard',
-              de: 'Admin-Dashboard-Berechtigungen',
-            })}
-          </span>
-        </div>
-        <span className="au-perm-count-pill">
-          {permissions.length} / {ALL_ADMIN_TAB_IDS.length}{' '}
-          {t4(lang, {
-            en: 'tabs',
-            ar: 'تبويب',
-            nl: 'tabbladen',
-            de: 'Tabs',
-          })}
-        </span>
-      </div>
-
-      {/* Quick Presets */}
-      <div className="au-perm-presets">
-        <button
-          type="button"
-          className={`au-perm-chip ${isFullAdminAccess(permissions) ? 'is-active' : ''}`}
-          onClick={() => onChange([...ALL_ADMIN_TAB_IDS])}
-        >
-          {t4(lang, {
-            en: 'Select All',
-            ar: 'تحديد الكل',
-            nl: 'Alles selecteren',
-            de: 'Alle auswählen',
-          })}
-        </button>
-        <button
-          type="button"
-          className={`au-perm-chip ${matchesExact(operationsPreset) ? 'is-active' : ''}`}
-          onClick={() => onChange(operationsPreset)}
-        >
-          {t4(lang, {
-            en: 'Operations & Sub-Accounts',
-            ar: 'الإدارة والحسابات الفرعية',
-            nl: 'Beheer & subaccounts',
-            de: 'Verwaltung & Unterkonten',
-          })}
-        </button>
-        <button
-          type="button"
-          className={`au-perm-chip ${matchesExact(billingPreset) ? 'is-active' : ''}`}
-          onClick={() => onChange(billingPreset)}
-        >
-          {t4(lang, {
-            en: 'Plans & Analytics',
-            ar: 'الخطط والتحليلات',
-            nl: 'Pakketten & analyses',
-            de: 'Pläne & Analysen',
-          })}
-        </button>
-        <button
-          type="button"
-          className={`au-perm-chip ${matchesExact(minimalPreset) ? 'is-active' : ''}`}
-          onClick={() => onChange(minimalPreset)}
-        >
-          {t4(lang, {
-            en: 'Minimal',
-            ar: 'الحد الأدنى',
-            nl: 'Minimaal',
-            de: 'Minimal',
-          })}
-        </button>
-      </div>
-
-      {/* Group 1: Main Admin Dashboard Tabs */}
-      <div className="au-perm-group">
-        <div className="au-perm-group-head">
-          <span>
-            <LayoutGrid size={13} />
-            {t4(lang, {
-              en: 'Main Dashboard Tabs',
-              ar: 'تبويبات لوحة التحكم الرئيسية',
-              nl: 'Hoofddashboardtabbladen',
-              de: 'Haupt-Dashboard-Tabs',
-            })}
-            <small>
-              ({mainEnabledCount}/{ADMIN_MAIN_TABS.length})
-            </small>
-          </span>
-          <button
-            type="button"
-            className="au-perm-toggle-all"
-            onClick={toggleMainCategory}
-          >
-            {mainEnabledCount === ADMIN_MAIN_TABS.length
-              ? t4(lang, {
-                  en: 'Keep Essential',
-                  ar: 'الإبقاء على الأساسي',
-                  nl: 'Alleen basis behouden',
-                  de: 'Nur Basis behalten',
-                })
-              : t4(lang, {
-                  en: 'Enable All',
-                  ar: 'تفعيل الكل',
-                  nl: 'Alles inschakelen',
-                  de: 'Alle aktivieren',
-                })}
-          </button>
-        </div>
-        <div className="au-perm-grid">
-          {ADMIN_MAIN_TABS.map((item) => {
-            const checked = selectedSet.has(item.id);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="checkbox"
-                aria-checked={checked}
-                className={`au-perm-item ${checked ? 'is-checked' : ''}`}
-                onClick={() => togglePermission(item.id)}
-              >
-                <span className="au-perm-check">
-                  {checked && <Check size={11} strokeWidth={3} />}
-                </span>
-                <span className="au-perm-item-text">{t4(lang, item.label)}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Group 2: Admin Settings Sub-Tabs */}
-      <div className="au-perm-group">
-        <div className="au-perm-group-head">
-          <span>
-            <Settings size={13} />
-            {t4(lang, {
-              en: 'Settings Tabs',
-              ar: 'تبويبات الإعدادات',
-              nl: 'Instellingentabbladen',
-              de: 'Einstellungs-Tabs',
-            })}
-            <small>
-              ({settingsEnabledCount}/{ADMIN_SETTINGS_TABS.length})
-            </small>
-          </span>
-          <button
-            type="button"
-            className="au-perm-toggle-all"
-            onClick={toggleSettingsCategory}
-          >
-            {settingsEnabledCount === ADMIN_SETTINGS_TABS.length
-              ? t4(lang, {
-                  en: 'Disable All Settings',
-                  ar: 'إيقاف كل الإعدادات',
-                  nl: 'Alle instellingen uitschakelen',
-                  de: 'Alle Einstellungen deaktivieren',
-                })
-              : t4(lang, {
-                  en: 'Enable All Settings',
-                  ar: 'تفعيل كل الإعدادات',
-                  nl: 'Alle instellingen inschakelen',
-                  de: 'Alle Einstellungen aktivieren',
-                })}
-          </button>
-        </div>
-        <div className="au-perm-grid">
-          {ADMIN_SETTINGS_TABS.map((item) => {
-            const checked = selectedSet.has(item.id);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="checkbox"
-                aria-checked={checked}
-                className={`au-perm-item ${checked ? 'is-checked' : ''}`}
-                onClick={() => togglePermission(item.id)}
-              >
-                <span className="au-perm-check">
-                  {checked && <Check size={11} strokeWidth={3} />}
-                </span>
-                <span className="au-perm-item-text">{t4(lang, item.label)}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    </div>
+    <AdminPermissionsPicker
+      permissions={permissions}
+      onChange={onChange}
+      excludePlatformOnly={excludePlatformOnly}
+    />
   );
 }
 
@@ -680,6 +380,7 @@ export function RegistrationLinkModal({
   const lang = useUILanguage();
   const ar = lang.startsWith('ar');
   const dir: 'rtl' | 'ltr' = ar ? 'rtl' : 'ltr';
+  const { settings: affiliateProgram } = useAffiliateProgramSettings();
 
   const [title, setTitle] = useState('');
   const [accountType, setAccountType] =
@@ -1006,6 +707,10 @@ export function RegistrationLinkModal({
       : []),
   ];
 
+  const activeAccountCard = accountTypeCards.find((c) => c.type === accountType) ?? accountTypeCards[0];
+  const affiliatePlanSelected = availablePlans.find((p) => p.id === assignedPlanId) || null;
+  const activeSlugDisplay = `/${routePrefix}/${editingLink ? editingLink.id : customSlug || 'slug'}`;
+
   return (
     <RegistrationModalShell
       dir={dir}
@@ -1219,25 +924,31 @@ export function RegistrationLinkModal({
             >
               <span />
             </button>
-            <span>
-              {active
-                ? t4(lang, {
-                    en: 'Link Active (Accepting Signups)',
-                    ar: 'الرابط نشط (يستقبل التسجيلات)',
-                    nl: 'Link actief (open voor registratie)',
-                    de: 'Link aktiv (Registrierungen offen)',
-                  })
-                : t4(lang, {
-                    en: 'Link Inactive (Paused)',
-                    ar: 'الرابط غير نشط (متوقف مؤقتاً)',
-                    nl: 'Link inactief (gepauzeerd)',
-                    de: 'Link inaktiv (pausiert)',
-                  })}
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className={`h-2 w-2 rounded-full ${active ? 'bg-emerald-500' : 'bg-slate-400'}`}
+                aria-hidden="true"
+              />
+              <span>
+                {active
+                  ? t4(lang, {
+                      en: 'Link Active (Accepting Signups)',
+                      ar: 'الرابط نشط (يستقبل التسجيلات)',
+                      nl: 'Link actief (open voor registratie)',
+                      de: 'Link aktiv (Registrierungen offen)',
+                    })
+                  : t4(lang, {
+                      en: 'Link Inactive (Paused)',
+                      ar: 'الرابط غير نشط (متوقف مؤقتاً)',
+                      nl: 'Link inactief (gepauzeerd)',
+                      de: 'Link inaktiv (pausiert)',
+                    })}
+              </span>
             </span>
           </label>
 
           <div className="au-portal-foot-end">
-            <button type="button" className="ob-secondary" onClick={onClose}>
+            <button type="button" className="ob-secondary" onClick={onClose} disabled={saving}>
               {t4(lang, {
                 en: 'Cancel',
                 ar: 'إلغاء',
@@ -1246,7 +957,7 @@ export function RegistrationLinkModal({
               })}
             </button>
             <button type="submit" className="ob-primary" disabled={saving}>
-              <Check size={15} />
+              {saving ? <LoaderCircle size={15} className="animate-spin" /> : <Check size={15} />}
               <span>
                 {editingLink
                   ? t4(lang, {
@@ -1267,16 +978,56 @@ export function RegistrationLinkModal({
         </div>
       }
     >
-      {/* 1. Account Type Selector */}
-      <div className="au-modal-field">
-        <span className="au-modal-field-label">
-          {t4(lang, {
-            en: 'Account Type',
-            ar: 'نوع الحسابات',
-            nl: 'Accounttype',
-            de: 'Kontotyp',
-          })}
-        </span>
+      {/* Live Summary Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-violet-200/80 bg-violet-50/60 px-3.5 py-2.5 text-xs dark:border-violet-500/30 dark:bg-violet-500/10">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+            {activeAccountCard.title}
+          </span>
+          <code
+            dir="ltr"
+            className="truncate rounded-lg border border-violet-200/80 bg-white px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:border-violet-500/30 dark:bg-slate-900 dark:text-violet-300"
+          >
+            {activeSlugDisplay}
+          </code>
+          {selectedPlanName && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+              <Gem size={11} className="text-violet-600 dark:text-violet-400" />
+              {selectedPlanName}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300" dir="ltr">
+          {supportsPlanBilling && effectiveMode !== 'complimentary' && applyFreeTrial && (
+            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+              {Math.max(1, trialDays || defaultTrialDays)}d trial
+            </span>
+          )}
+          {supportsPlanBilling && (initialCredits || 0) > 0 && (
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+              +{(initialCredits || 0).toLocaleString('en-US')} cr
+            </span>
+          )}
+          <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            {isUnlimitedLimit ? '∞ Unlimited' : `Max ${maxAccounts}`}
+          </span>
+        </div>
+      </div>
+
+      {/* Section 1 — Account Type & Identity */}
+      <div className="space-y-3.5 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs dark:border-slate-700/80 dark:bg-slate-900/45">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+          <span className="grid h-5 w-5 place-items-center rounded-md bg-violet-100 text-[11px] font-extrabold text-violet-700 dark:bg-violet-500/20 dark:text-violet-300">1</span>
+          <span>
+            {t4(lang, {
+              en: 'Account Type & Identity',
+              ar: 'نوع الحساب والهوية',
+              nl: 'Accounttype & identiteit',
+              de: 'Kontotyp & Bezeichnung',
+            })}
+          </span>
+        </div>
+
         <div className="au-create-modes">
           {accountTypeCards.map((card) => {
             const selected = accountType === card.type;
@@ -1284,7 +1035,7 @@ export function RegistrationLinkModal({
               <button
                 key={card.type}
                 type="button"
-                className={`au-mode-card ${selected ? 'is-selected' : ''}`}
+                className={`au-mode-card relative ${selected ? 'is-selected' : ''}`}
                 onClick={() => {
                   setAccountType(card.type);
                   setTargetRoute((curr) => {
@@ -1303,108 +1054,112 @@ export function RegistrationLinkModal({
                   <b>{card.title}</b>
                   <small>{card.hint}</small>
                 </span>
+                {selected && (
+                  <span className="absolute top-2.5 end-2.5 grid h-4 w-4 place-items-center rounded-full bg-violet-600 text-white">
+                    <Check size={10} strokeWidth={3} />
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
-      </div>
 
-      {/* 2. Link Title + Max Accounts Limit */}
-      <div className="au-form-two-col">
-        <label className="au-modal-field">
-          <span>
-            {t4(lang, {
-              en: 'Link Title / Label',
-              ar: 'اسم / عنوان الرابط',
-              nl: 'Linktitel / label',
-              de: 'Link-Titel / Bezeichnung',
-            })}
-          </span>
-          <input
-            type="text"
-            className="au-modal-input"
-            maxLength={100}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={t4(lang, {
-              en: 'e.g. Q4 Clients Registration Link',
-              ar: 'مثال: رابط تسجيل عملاء الباقة الأساسية',
-              nl: 'bijv. Klantregistratielink',
-              de: 'z. B. Kunden-Registrierungslink',
-            })}
-          />
-        </label>
-
-        <label className="au-modal-field">
-          <span className="au-reg-limit-label-row">
+        <div className="au-form-two-col items-start">
+          <label className="au-modal-field">
             <span>
               {t4(lang, {
-                en: 'Max Accounts Limit',
-                ar: 'الحد الأقصى لعدد الحسابات',
-                nl: 'Maximaal aantal accounts',
-                de: 'Maximale Kontenanzahl',
+                en: 'Link Title / Label',
+                ar: 'اسم / عنوان الرابط',
+                nl: 'Linktitel / label',
+                de: 'Link-Titel / Bezeichnung',
               })}
             </span>
-            {isUnlimitedLimit && (
-              <span className="au-reg-unlimited-pill">
-                <InfinityIcon size={12} />
-                <span>
-                  {t4(lang, {
-                    en: 'Unlimited',
-                    ar: 'غير محدود',
-                    nl: 'Onbeperkt',
-                    de: 'Unbegrenzt',
-                  })}
-                </span>
-              </span>
-            )}
-          </span>
-          <input
-            type="number"
-            className="au-modal-input"
-            min={0}
-            max={100000}
-            required
-            dir="ltr"
-            value={maxAccounts}
-            onChange={(e) => {
-              const raw = e.target.value;
-              if (raw === '') {
-                setMaxAccounts(0);
-                return;
-              }
-              const parsed = Math.trunc(Number(raw));
-              setMaxAccounts(
-                Number.isFinite(parsed) && parsed >= 0
-                  ? Math.min(100000, parsed)
-                  : 0,
-              );
-            }}
-          />
-          <small className="au-reg-limit-hint">
-            {isUnlimitedLimit
-              ? t4(lang, {
-                  en: '0 = Unlimited accounts (no registration cap).',
-                  ar: 'القيمة 0 = عدد حسابات غير محدود عبر هذا الرابط.',
-                  nl: '0 = Onbeperkt aantal accounts.',
-                  de: '0 = Unbegrenzte Anzahl an Konten.',
-                })
-              : t4(lang, {
-                  en: 'Enter 0 for unlimited accounts.',
-                  ar: 'أدخل 0 لجعل عدد الحسابات غير محدود.',
-                  nl: 'Voer 0 in voor onbeperkte accounts.',
-                  de: '0 eingeben für unbegrenzte Konten.',
+            <input
+              type="text"
+              className="au-modal-input"
+              maxLength={100}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={t4(lang, {
+                en: 'e.g. Q4 Clients Registration Link',
+                ar: 'مثال: رابط تسجيل عملاء الباقة الأساسية',
+                nl: 'bijv. Klantregistratielink',
+                de: 'z. B. Kunden-Registrierungslink',
+              })}
+            />
+          </label>
+
+          <label className="au-modal-field">
+            <span className="au-reg-limit-label-row">
+              <span>
+                {t4(lang, {
+                  en: 'Max Accounts Limit',
+                  ar: 'الحد الأقصى لعدد الحسابات',
+                  nl: 'Maximaal aantal accounts',
+                  de: 'Maximale Kontenanzahl',
                 })}
-            {editingLink && editingLink.usedCount > 0
-              ? ` · ${t4(lang, {
-                  en: `Registered so far: ${editingLink.usedCount}`,
-                  ar: `المسجلون حالياً: ${editingLink.usedCount}`,
-                  nl: `Geregistreerd: ${editingLink.usedCount}`,
-                  de: `Bereits registriert: ${editingLink.usedCount}`,
-                })}`
-              : ''}
-          </small>
-        </label>
+              </span>
+              {isUnlimitedLimit && (
+                <span className="au-reg-unlimited-pill">
+                  <InfinityIcon size={12} />
+                  <span>
+                    {t4(lang, {
+                      en: 'Unlimited',
+                      ar: 'غير محدود',
+                      nl: 'Onbeperkt',
+                      de: 'Unbegrenzt',
+                    })}
+                  </span>
+                </span>
+              )}
+            </span>
+            <input
+              type="number"
+              className="au-modal-input"
+              min={0}
+              max={100000}
+              required
+              dir="ltr"
+              value={maxAccounts}
+              onChange={(e) => {
+                const raw = e.target.value;
+                if (raw === '') {
+                  setMaxAccounts(0);
+                  return;
+                }
+                const parsed = Math.trunc(Number(raw));
+                setMaxAccounts(
+                  Number.isFinite(parsed) && parsed >= 0
+                    ? Math.min(100000, parsed)
+                    : 0,
+                );
+              }}
+            />
+            <small className="au-reg-limit-hint">
+              {isUnlimitedLimit
+                ? t4(lang, {
+                    en: '0 = Unlimited accounts (no registration cap).',
+                    ar: 'القيمة 0 = عدد حسابات غير محدود عبر هذا الرابط.',
+                    nl: '0 = Onbeperkt aantal accounts.',
+                    de: '0 = Unbegrenzte Anzahl an Konten.',
+                  })
+                : t4(lang, {
+                    en: 'Enter 0 for unlimited accounts.',
+                    ar: 'أدخل 0 لجعل عدد الحسابات غير محدود.',
+                    nl: 'Voer 0 in voor onbeperkte accounts.',
+                    de: '0 eingeben für unbegrenzte Konten.',
+                  })}
+              {editingLink && editingLink.usedCount > 0
+                ? ` · ${t4(lang, {
+                    en: `Registered so far: ${editingLink.usedCount}`,
+                    ar: `المسجلون حالياً: ${editingLink.usedCount}`,
+                    nl: `Geregistreerd: ${editingLink.usedCount}`,
+                    de: `Bereits registriert: ${editingLink.usedCount}`,
+                  })}`
+                : ''}
+            </small>
+          </label>
+        </div>
       </div>
 
       {/* 2.5 Registration Link Route Binding & Post-Signup Target Route */}
@@ -1633,6 +1388,12 @@ export function RegistrationLinkModal({
                 if (!nextPlanId && planBillingMode === 'complimentary') {
                   setPlanBillingMode('trial_grant_only');
                   setInitialCredits(defaultTrialCredits);
+                }
+                if (accountType === 'ADMIN' && nextPlanId) {
+                  const chosen = availablePlans.find((p) => p.id === nextPlanId);
+                  if (chosen && Array.isArray(chosen.allowedAdminTabs) && chosen.allowedAdminTabs.length > 0) {
+                    setAdminPermissions(normalizeResellerAdminPermissions(chosen.allowedAdminTabs));
+                  }
                 }
               }}
             />
@@ -1892,10 +1653,10 @@ export function RegistrationLinkModal({
                     />
                     <small className="au-reg-limit-hint">
                       {t4(lang, {
-                        en: `AI credits granted on signup (Default: ${defaultTrialCredits}).`,
-                        ar: `رصيد ذكاء اصطناعي يُمنح فور التسجيل (الافتراضي: ${defaultTrialCredits}).`,
-                        nl: `AI-credits bij aanmelding (Standaard: ${defaultTrialCredits}).`,
-                        de: `KI-Credits bei Anmeldung (Standard: ${defaultTrialCredits}).`,
+                        en: `Deducted from your wallet only on actual signup (Default: ${defaultTrialCredits}).`,
+                        ar: `يُخصم من محفظتك عند التسجيل الفعلي فقط (الافتراضي: ${defaultTrialCredits}).`,
+                        nl: `Wordt pas afgeschreven bij daadwerkelijke registratie (Standaard: ${defaultTrialCredits}).`,
+                        de: `Wird erst bei tatsächlicher Registrierung abgebucht (Standard: ${defaultTrialCredits}).`,
                       })}
                     </small>
                   </label>
@@ -2002,10 +1763,47 @@ export function RegistrationLinkModal({
         />
       )}
 
+      {accountType === 'AFFILIATE' && (
+        <div className="rounded-2xl border border-violet-200/90 bg-violet-50/55 p-4 dark:border-violet-500/35 dark:bg-violet-500/10">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-violet-600 text-white">
+                <Percent size={15} />
+              </span>
+              <div>
+                <h4 className="m-0 text-sm font-bold text-slate-900 dark:text-white">
+                  {t4(lang, {
+                    en: 'Affiliate Referral & Commission Enrollment',
+                    ar: 'تسجيل شريك التسويق بالعمولة والربط التلقائي',
+                    nl: 'Affiliate-verwijzing & commissie-instellingen',
+                    de: 'Affiliate-Empfehlungs- & Provisionsanmeldung',
+                  })}
+                </h4>
+                <p className="m-0 text-[11.5px] text-slate-600 dark:text-slate-300">
+                  {t4(lang, {
+                    en: 'Enrolls directly into Affiliate Management ($0 MRR · 0 wallet credits deducted · no workspace tabs assigned).',
+                    ar: 'يُسجّل مباشرة في إدارة المسوقين بالعمولة ($0 MRR · بدون خصم رصيد · بدون مساحة عمل SaaS).',
+                    nl: 'Meldt direct aan in Affiliatebeheer ($0 MRR · 0 credits afgeschreven).',
+                    de: 'Meldet direkt im Affiliate-Management an (0 $ MRR · 0 Credits abgebucht).',
+                  })}
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex items-center rounded-full bg-white px-3 py-1 text-xs font-bold tabular-nums text-violet-700 shadow-2xs dark:bg-slate-900 dark:text-violet-300" dir="ltr">
+              {affiliatePlanSelected?.defaultCommissionMode === 'custom' &&
+              typeof affiliatePlanSelected.defaultCommissionRate === 'number'
+                ? `${affiliatePlanSelected.defaultCommissionRate}% (${affiliatePlanSelected.defaultCommissionType === 'first_payment' ? 'One-time' : 'Recurring'})`
+                : `${affiliateProgram.defaultCommissionRate}% (${t4(lang, { en: 'Program default', ar: 'افتراضي البرنامج', nl: 'Standaard', de: 'Standard' })})`}
+            </span>
+          </div>
+        </div>
+      )}
+
       {accountType === 'ADMIN' && (
         <AdminPermissionsSelector
           permissions={adminPermissions}
           onChange={setAdminPermissions}
+          excludePlatformOnly
         />
       )}
 

@@ -146,9 +146,52 @@ export function planSnapshot(plan) {
     tools: plan.tools ?? [],
     channels: plan.channels ?? [],
     limits: plan.limits ?? {},
+    ...(Array.isArray(plan.allowedAdminTabs) ? { allowedAdminTabs: plan.allowedAdminTabs } : {}),
+    ...(plan.targetAccountType ? { targetAccountType: plan.targetAccountType } : {}),
     ...(plan.businessSetupPackage ? { businessSetupPackage: true } : {}),
     ...(plan.officialPlanKey ? { officialPlanKey: plan.officialPlanKey } : {}),
   };
+}
+
+// Canonical reseller Admin dashboard tabs (excludes platform-owner-only `admin-center` and `affiliates`).
+export const RESELLER_ADMIN_SETTINGS_TAB_IDS = [
+  'admin-settings:workspace',
+  'admin-settings:security',
+  'admin-settings:integrations',
+  'admin-settings:domains',
+  'admin-settings:transactions',
+  'admin-settings:events',
+];
+
+export const RESELLER_ADMIN_TAB_IDS = [
+  'dashboard',
+  'tools',
+  'users',
+  'business-assets',
+  'plans',
+  'conversations',
+  'analytics',
+  'support',
+  'settings',
+  ...RESELLER_ADMIN_SETTINGS_TAB_IDS,
+];
+
+const RESELLER_ADMIN_TAB_SET = new Set(RESELLER_ADMIN_TAB_IDS);
+
+export function sanitizeResellerAdminTabs(raw) {
+  if (!Array.isArray(raw)) return [...RESELLER_ADMIN_TAB_IDS];
+  if (raw.includes('*')) return [...RESELLER_ADMIN_TAB_IDS];
+  const set = new Set(
+    raw.filter(id => typeof id === 'string' && RESELLER_ADMIN_TAB_SET.has(id)),
+  );
+  const hasGranularSettings = RESELLER_ADMIN_SETTINGS_TAB_IDS.some(id => set.has(id));
+  if (hasGranularSettings) {
+    set.add('settings');
+  } else if (set.has('settings')) {
+    for (const sid of RESELLER_ADMIN_SETTINGS_TAB_IDS) set.add(sid);
+  }
+  if (set.size === 0) set.add('dashboard');
+  return RESELLER_ADMIN_TAB_IDS.filter(id => set.has(id));
 }
 
 // ───────────────────────── validation ─────────────────────────
@@ -200,7 +243,15 @@ export function normalizePlan(input, { ownerId, allowedTools = null, existing = 
     ? (Array.isArray(input.tools) && input.tools.length ? [...new Set(input.tools.map(mapTool).filter(tool => TOOL_IDS.includes(tool)))] : [...TOOL_IDS])
     : [...new Set((Array.isArray(input.tools) ? input.tools : []).map(mapTool).filter(tool => TOOL_IDS.includes(tool)))];
   const billingType = kind === 'plan' ? (BILLING_TYPES.includes(input.billingType) ? input.billingType : fail('invalid-argument', 'Choose a billing type.')) : kind === 'trial' ? 'fixed' : 'once';
-  if (kind === 'plan' && !tools.length && targetAccountType !== 'AFFILIATE') fail('invalid-argument', 'Total assets: 0. Select at least one tool before saving.');
+  const isResellerAdminPlan = targetAccountType === 'ADMIN';
+  const allowedAdminTabs =
+    kind === 'plan' && isResellerAdminPlan
+      ? sanitizeResellerAdminTabs(input.allowedAdminTabs ?? existing?.allowedAdminTabs)
+      : undefined;
+  if (kind === 'plan' && !tools.length && targetAccountType !== 'AFFILIATE' && !isResellerAdminPlan) fail('invalid-argument', 'Total assets: 0. Select at least one tool before saving.');
+  if (kind === 'plan' && isResellerAdminPlan && (!allowedAdminTabs || !allowedAdminTabs.length)) {
+    fail('invalid-argument', 'Select at least one Admin dashboard tab before saving.');
+  }
   const durationDays = kind === 'trial' ? int(input.durationDays, 'Trial duration (days)', 1, 365) : billingType === 'fixed' ? int(input.durationDays, 'Duration (days)', 1, 3650) : null;
   const addonType = kind === 'addon' ? (ADDON_TYPES.includes(input.addonType) ? input.addonType : fail('invalid-argument', 'Choose an add-on type.')) : null;
   const credits = int(input.aiCredits ?? input.credits ?? existing?.aiCredits ?? existing?.credits ?? 0, 'AI credits', 0, 10000000);
@@ -224,7 +275,48 @@ export function normalizePlan(input, { ownerId, allowedTools = null, existing = 
     : Array.isArray(existing?.subAccountTiers)
       ? existing.subAccountTiers
       : undefined;
-  const affiliateCommissionCopy = input.affiliateCommissionCopy !== undefined ? input.affiliateCommissionCopy : existing?.affiliateCommissionCopy;
+  const rawCommissionCopy = input.affiliateCommissionCopy !== undefined ? input.affiliateCommissionCopy : existing?.affiliateCommissionCopy;
+  let affiliateCommissionCopy;
+  if (rawCommissionCopy && typeof rawCommissionCopy === 'object') {
+    const rawMax = Number(rawCommissionCopy.maxRatePercent);
+    const maxRatePercent = Number.isFinite(rawMax) && rawMax >= 0 && rawMax <= 100
+      ? Math.round(rawMax * 100) / 100
+      : 25;
+    affiliateCommissionCopy = {
+      maxRatePercent,
+      type: rawCommissionCopy.type === 'first_payment' ? 'first_payment' : 'recurring',
+    };
+  }
+  const rawCommissionMode = input.defaultCommissionMode ?? existing?.defaultCommissionMode;
+  const defaultCommissionMode =
+    targetAccountType === 'AFFILIATE'
+      ? rawCommissionMode === 'custom'
+        ? 'custom'
+        : 'inherit'
+      : undefined;
+  const rawDefaultRate =
+    input.defaultCommissionRate !== undefined
+      ? input.defaultCommissionRate
+      : existing?.defaultCommissionRate;
+  let defaultCommissionRate;
+  if (targetAccountType === 'AFFILIATE') {
+    if (defaultCommissionMode === 'custom') {
+      const parsedRate = Number(rawDefaultRate);
+      if (!Number.isFinite(parsedRate) || parsedRate < 0 || parsedRate > 100) {
+        fail('invalid-argument', 'Default commission percentage must be between 0 and 100.');
+      }
+      defaultCommissionRate = Math.round(parsedRate * 100) / 100;
+    } else {
+      defaultCommissionRate = null;
+    }
+  }
+  const rawDefaultType = input.defaultCommissionType ?? existing?.defaultCommissionType;
+  const defaultCommissionType =
+    targetAccountType === 'AFFILIATE'
+      ? rawDefaultType === 'first_payment'
+        ? 'first_payment'
+        : 'recurring'
+      : undefined;
   return {
     id, ownerId, audience: targetAccountType === 'ADMIN' ? 'admin' : audience, kind,
     name,
@@ -250,10 +342,14 @@ export function normalizePlan(input, { ownerId, allowedTools = null, existing = 
     ...(compareAtPrice !== null ? { compareAtPrice } : {}),
     ...(trialDays !== null ? { trialDays } : {}),
     ...(targetAccountType ? { targetAccountType } : {}),
+    ...(allowedAdminTabs ? { allowedAdminTabs } : {}),
     ...(isFreeJoin ? { isFreeJoin: true } : {}),
     ...(businessSetupPackage ? { businessSetupPackage: true } : {}),
     ...(subAccountTiers ? { subAccountTiers } : {}),
     ...(affiliateCommissionCopy ? { affiliateCommissionCopy } : {}),
+    ...(defaultCommissionMode !== undefined ? { defaultCommissionMode } : {}),
+    ...(defaultCommissionRate !== undefined ? { defaultCommissionRate } : {}),
+    ...(defaultCommissionType !== undefined ? { defaultCommissionType } : {}),
   };
 }
 

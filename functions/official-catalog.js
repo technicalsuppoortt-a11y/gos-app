@@ -1,11 +1,12 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
+import { ensureDefaultAgencySubAccount } from './agency-workspace.js';
 import {
   isOfficialAffiliateAdminEmail,
   OFFICIAL_AFFILIATE_ADMIN_EMAIL,
   resolveOfficialAffiliateAdmin,
 } from './affiliate-service.js';
-import { isLive, offerableTools, TOOL_IDS } from './billing-engine.js';
+import { isLive, offerableTools, RESELLER_ADMIN_TAB_IDS, sanitizeResellerAdminTabs, TOOL_IDS } from './billing-engine.js';
 
 export const OFFICIAL_PLAN_IDS = {
   'direct-sales': 'official_direct_sales',
@@ -29,24 +30,8 @@ export const AGENCY_SUBACCOUNT_TIERS = [
   { accounts: 1000, priceMonthly: 999, strikeMonthly: 2500 },
 ];
 
-const OFFICIAL_ADMIN_PERMISSION_IDS = [
-  'dashboard',
-  'tools',
-  'users',
-  'admin-center',
-  'business-assets',
-  'plans',
-  'conversations',
-  'analytics',
-  'support',
-  'settings',
-  'admin-settings:workspace',
-  'admin-settings:security',
-  'admin-settings:integrations',
-  'admin-settings:domains',
-  'admin-settings:transactions',
-  'admin-settings:events',
-];
+// Canonical reseller Admin dashboard tabs (excludes platform-owner-only `admin-center` and `affiliates`).
+const OFFICIAL_ADMIN_PERMISSION_IDS = [...RESELLER_ADMIN_TAB_IDS];
 
 const OFFICIAL_USER_PERMISSION_IDS = [
   'home',
@@ -227,6 +212,7 @@ function buildDefaultPlans(ownerId, allowedTools, now) {
       aiCredits: 0,
       emailCredits: 0,
       tools: coreTools,
+      allowedAdminTabs: [...OFFICIAL_ADMIN_PERMISSION_IDS],
       channels: [],
       limits: { seats: 10, clients: 50 },
       addonType: null,
@@ -292,6 +278,7 @@ function buildDefaultPlans(ownerId, allowedTools, now) {
       aiCredits: 0,
       emailCredits: 0,
       tools: coreTools,
+      allowedAdminTabs: [...OFFICIAL_ADMIN_PERMISSION_IDS],
       channels: [],
       limits: { seats: 10, clients: 50 },
       addonType: null,
@@ -314,6 +301,9 @@ function buildDefaultPlans(ownerId, allowedTools, now) {
       targetAccountType: 'AFFILIATE',
       isFreeJoin: true,
       businessSetupPackage: false,
+      defaultCommissionMode: 'inherit',
+      defaultCommissionRate: null,
+      defaultCommissionType: 'recurring',
       affiliateCommissionCopy: { maxRatePercent: 25, type: 'recurring' },
       name: { en: 'Affiliate Partner', ar: 'شريك التسويق بالعمولة' },
       description: {
@@ -471,6 +461,7 @@ export async function ensureOfficialCatalogForAdmin(db, auth = null) {
     const defaultLinks = buildDefaultLinks(officialAdmin, now);
 
     const plansCreated = [];
+    const plansMigrated = [];
     for (let i = 0; i < defaultPlans.length; i += 1) {
       const plan = defaultPlans[i];
       const snap = planSnaps[i];
@@ -478,8 +469,25 @@ export async function ensureOfficialCatalogForAdmin(db, auth = null) {
         tx.set(db.doc(`billingPlans/${plan.id}`), plan);
         seededPlans[plan.id] = true;
         plansCreated.push(plan.id);
-      } else if (snap.exists && !seededPlans[plan.id]) {
-        seededPlans[plan.id] = true;
+      } else if (snap.exists) {
+        if (!seededPlans[plan.id]) seededPlans[plan.id] = true;
+        // Safe one-time additive migration: populate `allowedAdminTabs` on already-seeded
+        // ADMIN plans only if missing, preserving all admin edits and deducting 0 credits.
+        const existingData = snap.data() || {};
+        if (
+          Array.isArray(plan.allowedAdminTabs) &&
+          !Array.isArray(existingData.allowedAdminTabs)
+        ) {
+          tx.set(
+            db.doc(`billingPlans/${plan.id}`),
+            {
+              allowedAdminTabs: plan.allowedAdminTabs,
+              updatedAt: now,
+            },
+            { merge: true },
+          );
+          plansMigrated.push(plan.id);
+        }
       }
     }
 
@@ -491,12 +499,28 @@ export async function ensureOfficialCatalogForAdmin(db, auth = null) {
         tx.set(db.doc(`settings/adminRegistrationLinks/links/${link.id}`), link);
         seededLinks[link.id] = true;
         linksCreated.push(link.id);
-      } else if (snap.exists && !seededLinks[link.id]) {
-        seededLinks[link.id] = true;
+      } else if (snap.exists) {
+        if (!seededLinks[link.id]) seededLinks[link.id] = true;
+        // Strip platform-owner-only `admin-center` from already-seeded reseller ADMIN links if present.
+        const existingLink = snap.data() || {};
+        if (
+          existingLink.accountType === 'ADMIN' &&
+          Array.isArray(existingLink.adminPermissions) &&
+          existingLink.adminPermissions.includes('admin-center')
+        ) {
+          tx.set(
+            db.doc(`settings/adminRegistrationLinks/links/${link.id}`),
+            {
+              adminPermissions: sanitizeResellerAdminTabs(existingLink.adminPermissions),
+              updatedAt: now,
+            },
+            { merge: true },
+          );
+        }
       }
     }
 
-    if (plansCreated.length > 0 || linksCreated.length > 0 || !sentinelSnap.exists) {
+    if (plansCreated.length > 0 || plansMigrated.length > 0 || linksCreated.length > 0 || !sentinelSnap.exists) {
       tx.set(
         sentinelRef,
         {
@@ -814,6 +838,23 @@ export async function officialUpgradeRequest(request, { actor, db, auth }) {
       };
     }
 
+    let affCommissionRate = null;
+    let affCommissionType = 'inherit';
+    const affPlanSnap = await db.doc(`billingPlans/${OFFICIAL_PLAN_IDS['affiliate-partner']}`).get().catch(() => null);
+    const affPlan = affPlanSnap?.exists ? affPlanSnap.data() : null;
+    if (
+      affPlan &&
+      affPlan.defaultCommissionMode === 'custom' &&
+      typeof affPlan.defaultCommissionRate === 'number' &&
+      Number.isFinite(affPlan.defaultCommissionRate) &&
+      affPlan.defaultCommissionRate >= 0 &&
+      affPlan.defaultCommissionRate <= 100
+    ) {
+      affCommissionRate = Math.round(affPlan.defaultCommissionRate * 100) / 100;
+      affCommissionType =
+        affPlan.defaultCommissionType === 'first_payment' ? 'first_payment' : 'recurring';
+    }
+
     const batch = db.batch();
     batch.create(affRef, {
       id: user.uid,
@@ -838,8 +879,8 @@ export async function officialUpgradeRequest(request, { actor, db, auth }) {
       linkedWorkspaceRole: role,
       linkedTenantId: cleanText(uData.tenantId || `workspace-${user.uid}`, 128),
       refCode: '',
-      commissionRate: null,
-      commissionType: 'inherit',
+      commissionRate: affCommissionRate,
+      commissionType: affCommissionType,
       totalClicks: 0,
       totalSignups: 0,
       activePaidAdmins: 0,
@@ -931,6 +972,9 @@ export async function applyOfficialResellerRoleUpgrade(db, auth, requestDoc) {
       planData.businessSetupPackage ||
       uData.businessSetupPackage,
   );
+  const resolvedAdminTabs = sanitizeResellerAdminTabs(
+    planData.allowedAdminTabs ?? OFFICIAL_ADMIN_PERMISSION_IDS,
+  );
 
   const batch = db.batch();
   batch.set(
@@ -941,7 +985,7 @@ export async function applyOfficialResellerRoleUpgrade(db, auth, requestDoc) {
       resellerParentId: officialAdmin.uid,
       supportParentId: officialAdmin.uid,
       ownerId: officialAdmin.uid,
-      adminPermissions: OFFICIAL_ADMIN_PERMISSION_IDS,
+      adminPermissions: resolvedAdminTabs,
       selectedSubAccountsTier: tierAccounts,
       ...(grantsBusinessSetup ? { businessSetupPackage: true } : {}),
       upgradedAt: now,
@@ -957,8 +1001,8 @@ export async function applyOfficialResellerRoleUpgrade(db, auth, requestDoc) {
       tenantId,
       name: cleanText(uData.name || requestDoc.requesterName || '', 120),
       email: cleanText(uData.email || requestDoc.requesterEmail || '', 160).toLowerCase(),
-      permissions: OFFICIAL_ADMIN_PERMISSION_IDS,
-      isFullAccess: true,
+      permissions: resolvedAdminTabs,
+      isFullAccess: OFFICIAL_ADMIN_PERMISSION_IDS.every(pid => resolvedAdminTabs.includes(pid)),
       ownerId: officialAdmin.uid,
       updatedAt: now,
       updatedBy: officialAdmin.uid,
@@ -978,6 +1022,7 @@ export async function applyOfficialResellerRoleUpgrade(db, auth, requestDoc) {
         ...(grantsBusinessSetup ? { businessSetupPackage: true } : {}),
         plan: {
           ...(subData.plan || {}),
+          allowedAdminTabs: resolvedAdminTabs,
           limits: {
             ...(subData.plan?.limits || {}),
             clients: tierAccounts,
@@ -1014,10 +1059,25 @@ export async function applyOfficialResellerRoleUpgrade(db, auth, requestDoc) {
         tenantId,
         parentAdminId: officialAdmin.uid,
         resellerParentId: officialAdmin.uid,
-        allowedAdminTabs: OFFICIAL_ADMIN_PERMISSION_IDS,
+        allowedAdminTabs: resolvedAdminTabs,
       })
       .catch(() => null);
   }
 
-  return { upgraded: true, uid: targetUid, tierAccounts, businessSetupPackage: grantsBusinessSetup };
+  // Preserve & attach the user's existing workspace (`tenantId`) as their default Agency User sub-account
+  // so all existing CRM leads, funnels, bookings, and media remain intact with zero data loss.
+  const defaultAgencyResult = await ensureDefaultAgencySubAccount(db, auth, targetUid, {
+    attachExistingWorkspaceTenantId: tenantId,
+  }).catch(err => {
+    console.warn('ensureDefaultAgencySubAccount after reseller upgrade failed:', targetUid, err?.message);
+    return null;
+  });
+
+  return {
+    upgraded: true,
+    uid: targetUid,
+    tierAccounts,
+    businessSetupPackage: grantsBusinessSetup,
+    ...(defaultAgencyResult?.agencyId ? { defaultAgencyUserId: defaultAgencyResult.agencyId } : {}),
+  };
 }

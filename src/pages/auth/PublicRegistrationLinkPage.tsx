@@ -442,19 +442,28 @@ export const PublicRegistrationLinkPage: React.FC = () => {
                 className="h-9 max-w-[140px] rounded-lg object-contain"
               />
             ) : (
-              <span
-                className="login-brand-mark grid h-9 w-9 shrink-0 place-items-center rounded-xl font-bold text-white shadow-lg"
-                style={{
-                  background: 'var(--ws-accent, #7C3AED)',
-                  boxShadow:
-                    '0 7px 20px var(--ws-glow, rgba(124,58,237,0.22))',
-                }}
-              >
-                <img src="/upclick-mark.svg" width="34" height="34" alt="" />
-              </span>
+              <img
+                src="/upclick-mark.svg"
+                alt=""
+                width={34}
+                height={34}
+                className="h-8 w-8 shrink-0 object-contain sm:h-9 sm:w-9"
+              />
             )}
-            <span className="login-brand-word truncate text-[20px] font-extrabold tracking-tight text-slate-900 dark:text-white">
-              {brandName}
+            <span className="flex min-w-0 flex-col leading-none">
+              <span className="login-brand-word truncate text-[19px] font-extrabold tracking-tight text-slate-900 dark:text-white">
+                {brandName}
+              </span>
+              {!hasCustomLogo && (
+                <span className="mt-0.5 truncate text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                  {t4(lang, {
+                    en: 'Ideas to Impact',
+                    ar: 'أفكار تصنع أثراً',
+                    nl: 'Van idee tot impact',
+                    de: 'Von der Idee zur Wirkung',
+                  })}
+                </span>
+              )}
             </span>
           </div>
 
@@ -598,10 +607,10 @@ export const PublicRegistrationLinkPage: React.FC = () => {
                     nl: 'Volledige naam',
                     de: 'Vollständiger Name',
                   })}
-                  <span className="login-input-wrap mt-1.5 flex h-11 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 transition dark:border-slate-700 dark:bg-[#191a27]">
+                  <span className="login-input-wrap mt-1.5 flex h-11 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 transition-colors transition-shadow focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 dark:border-slate-700 dark:bg-[#191a27] dark:focus-within:border-violet-400 dark:focus-within:ring-violet-400/25">
                     <UserIcon size={17} className="shrink-0 text-slate-400" />
                     <input
-                      className="w-full border-0 bg-transparent text-sm font-normal text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                      className="w-full border-0 bg-transparent text-sm font-normal text-slate-900 shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none placeholder:text-slate-400 dark:text-white"
                       type="text"
                       required
                       minLength={2}
@@ -630,10 +639,10 @@ export const PublicRegistrationLinkPage: React.FC = () => {
                     nl: 'E-mailadres',
                     de: 'E-Mail-Adresse',
                   })}
-                  <span className="login-input-wrap mt-1.5 flex h-11 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 transition dark:border-slate-700 dark:bg-[#191a27]">
+                  <span className="login-input-wrap mt-1.5 flex h-11 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 transition-colors transition-shadow focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 dark:border-slate-700 dark:bg-[#191a27] dark:focus-within:border-violet-400 dark:focus-within:ring-violet-400/25">
                     <Mail size={17} className="shrink-0 text-slate-400" />
                     <input
-                      className="w-full border-0 bg-transparent text-sm font-normal text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                      className="w-full border-0 bg-transparent text-sm font-normal text-slate-900 shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none placeholder:text-slate-400 dark:text-white"
                       type="email"
                       dir="ltr"
                       required
@@ -657,10 +666,10 @@ export const PublicRegistrationLinkPage: React.FC = () => {
                     nl: 'Wachtwoord',
                     de: 'Passwort',
                   })}
-                  <span className="login-input-wrap mt-1.5 flex h-11 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 transition dark:border-slate-700 dark:bg-[#191a27]">
+                  <span className="login-input-wrap mt-1.5 flex h-11 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 transition-colors transition-shadow focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 dark:border-slate-700 dark:bg-[#191a27] dark:focus-within:border-violet-400 dark:focus-within:ring-violet-400/25">
                     <LockKeyhole size={17} className="shrink-0 text-slate-400" />
                     <input
-                      className="w-full border-0 bg-transparent text-sm font-normal text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                      className="w-full border-0 bg-transparent text-sm font-normal text-slate-900 shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none placeholder:text-slate-400 dark:text-white"
                       type={showPassword ? 'text' : 'password'}
                       dir="ltr"
                       required
@@ -709,10 +718,10 @@ export const PublicRegistrationLinkPage: React.FC = () => {
                     nl: 'Wachtwoord bevestigen',
                     de: 'Passwort bestätigen',
                   })}
-                  <span className="login-input-wrap mt-1.5 flex h-11 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 transition dark:border-slate-700 dark:bg-[#191a27]">
+                  <span className="login-input-wrap mt-1.5 flex h-11 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 transition-colors transition-shadow focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 dark:border-slate-700 dark:bg-[#191a27] dark:focus-within:border-violet-400 dark:focus-within:ring-violet-400/25">
                     <LockKeyhole size={17} className="shrink-0 text-slate-400" />
                     <input
-                      className="w-full border-0 bg-transparent text-sm font-normal text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                      className="w-full border-0 bg-transparent text-sm font-normal text-slate-900 shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none placeholder:text-slate-400 dark:text-white"
                       type={showConfirmPassword ? 'text' : 'password'}
                       dir="ltr"
                       required
@@ -867,7 +876,7 @@ export const PublicRegistrationLinkPage: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <footer className="login-footer flex flex-wrap items-center justify-between gap-y-2 text-[11px] text-slate-400 dark:text-slate-400 mt-4">
+        <footer className="login-footer flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[11px] text-slate-400 dark:text-slate-400 mt-4">
           <span>© 2026 {brandName}</span>
           <LegalLinks language={currentLang} />
           <Link to="/data-deletion">

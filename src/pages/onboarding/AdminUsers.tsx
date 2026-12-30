@@ -273,21 +273,23 @@ function UserActions({
               </>
             )}
 
-            <button
-              role="menuitem"
-              disabled={isPending}
-              onClick={() => {
-                onToggleStatus();
-                setOpen(false);
-              }}
-            >
-              {isActive ? <UserX size={14} /> : <UserCheck size={14} />}
-              {isPending
-                ? t('Awaiting first sign-in', 'بانتظار تسجيل الدخول الأول')
-                : isActive
-                  ? t('Deactivate account', 'تعطيل الحساب')
-                  : t('Activate account', 'تفعيل الحساب')}
-            </button>
+            {!(invite as { defaultAgencyFor?: string }).defaultAgencyFor && (
+              <button
+                role="menuitem"
+                disabled={isPending}
+                onClick={() => {
+                  onToggleStatus();
+                  setOpen(false);
+                }}
+              >
+                {isActive ? <UserX size={14} /> : <UserCheck size={14} />}
+                {isPending
+                  ? t('Awaiting first sign-in', 'بانتظار تسجيل الدخول الأول')
+                  : isActive
+                    ? t('Deactivate account', 'تعطيل الحساب')
+                    : t('Activate account', 'تفعيل الحساب')}
+              </button>
+            )}
             <button
               role="menuitem"
               onClick={() => {
@@ -322,18 +324,22 @@ function UserActions({
               <Mail size={14} />
               {t('View invitation', 'عرض تفاصيل الدعوة')}
             </button>
-            <div className="ob-popover-divider" />
-            <button
-              role="menuitem"
-              className="is-danger"
-              onClick={() => {
-                onDelete();
-                setOpen(false);
-              }}
-            >
-              <Trash2 size={14} />
-              {t('Delete user', 'حذف المستخدم')}
-            </button>
+            {!(invite as { defaultAgencyFor?: string }).defaultAgencyFor && (
+              <>
+                <div className="ob-popover-divider" />
+                <button
+                  role="menuitem"
+                  className="is-danger"
+                  onClick={() => {
+                    onDelete();
+                    setOpen(false);
+                  }}
+                >
+                  <Trash2 size={14} />
+                  {t('Delete user', 'حذف المستخدم')}
+                </button>
+              </>
+            )}
           </div>,
           document.body,
         )}
@@ -389,6 +395,8 @@ function buildPageRange(activePage: number, totalPages: number): Array<number | 
   return pages;
 }
 
+const ensuredDefaultAgencyUids = new Set<string>();
+
 export function AdminUsers() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -426,6 +434,24 @@ export function AdminUsers() {
 
   // Workspace plans & wallets
   const identity = useBillingIdentity();
+
+  // Idempotent once-per-session backfill for existing ADMIN accounts that do not yet have their default Agency User sub-account.
+  React.useEffect(() => {
+    const adminUid = identity.uid;
+    if (identity.role !== 'ADMIN' || !adminUid || loading) return;
+    const hasOwnDefaultAgency = invites.some(
+      (item) => (item as { defaultAgencyFor?: string }).defaultAgencyFor === adminUid,
+    );
+    if (hasOwnDefaultAgency) {
+      ensuredDefaultAgencyUids.add(adminUid);
+      return;
+    }
+    if (ensuredDefaultAgencyUids.has(adminUid)) return;
+    ensuredDefaultAgencyUids.add(adminUid);
+    void manageAccount('ensureDefaultAgency', {}).catch(() => {
+      // Non-fatal: server-side sentinel or network state handled silently
+    });
+  }, [identity.role, identity.uid, loading, invites]);
   const providerOwnerId =
     identity.role === 'SUPER_ADMIN' ? PLATFORM : identity.uid;
   const { data: trialDoc } = useTrial(providerOwnerId);

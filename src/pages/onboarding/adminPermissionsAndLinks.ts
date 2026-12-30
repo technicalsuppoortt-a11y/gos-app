@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import * as firebaseBackend from '../../backend/firebase';
 import { isOfficialAffiliateAdminUser } from '../../backend/affiliates';
+import { useSubscription } from '../../backend/billing';
 import { login } from '../../backend/session';
 import type { RootState } from '../../store';
 import type { StoredAuth } from '../../types/auth';
@@ -253,6 +254,35 @@ export const ALL_ADMIN_TABS: AdminPermissionItem[] = [
 export const ALL_ADMIN_TAB_IDS: string[] = ALL_ADMIN_TABS.map((item) => item.id);
 export const ALL_ADMIN_SETTINGS_IDS: string[] = ADMIN_SETTINGS_TABS.map((item) => item.id);
 
+/** Platform-owner-only Admin tabs excluded from tenant/reseller ADMIN plans & links. */
+export const PLATFORM_ONLY_ADMIN_TAB_IDS: readonly string[] = ['admin-center'];
+export const RESELLER_ADMIN_MAIN_TABS: AdminPermissionItem[] = ADMIN_MAIN_TABS.filter(
+  (item) => !PLATFORM_ONLY_ADMIN_TAB_IDS.includes(item.id),
+);
+export const RESELLER_ADMIN_TAB_IDS: string[] = [
+  ...RESELLER_ADMIN_MAIN_TABS.map((item) => item.id),
+  ...ALL_ADMIN_SETTINGS_IDS,
+];
+const validResellerAdminPermSet = new Set(RESELLER_ADMIN_TAB_IDS);
+
+export function normalizeResellerAdminPermissions(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [...RESELLER_ADMIN_TAB_IDS];
+  if (raw.includes('*')) return [...RESELLER_ADMIN_TAB_IDS];
+  const filtered = new Set(
+    raw.filter((id): id is string => typeof id === 'string' && validResellerAdminPermSet.has(id)),
+  );
+  const hasGranularSettings = ALL_ADMIN_SETTINGS_IDS.some((id) => filtered.has(id));
+  if (hasGranularSettings) {
+    filtered.add('settings');
+  } else if (filtered.has('settings')) {
+    for (const sid of ALL_ADMIN_SETTINGS_IDS) filtered.add(sid);
+  }
+  if (filtered.size === 0) {
+    filtered.add('dashboard');
+  }
+  return RESELLER_ADMIN_TAB_IDS.filter((id) => filtered.has(id));
+}
+
 const validAdminPermSet = new Set(ALL_ADMIN_TAB_IDS);
 
 export function normalizeAdminPermissions(raw: unknown): string[] {
@@ -419,20 +449,38 @@ export function useCurrentAdminAccess() {
     return () => unsub();
   }, [user?.id, user?.adminPermissions, role, impersonation]);
 
+  const isOfficialAffiliateOwner = isOfficialAffiliateAdminUser(role, user?.email, impersonation);
+  const isResellerSubAdmin =
+    role === 'ADMIN' &&
+    !impersonation &&
+    !isOfficialAffiliateOwner &&
+    Boolean(user?.parentAdminId);
+  const { data: ownSub } = useSubscription(isResellerSubAdmin ? user?.id ?? null : null);
+  const planAdminTabs = ownSub?.plan?.allowedAdminTabs;
+
   const effectivePerms = useMemo(() => {
     if (role !== 'ADMIN' || impersonation) return null;
+    if (isResellerSubAdmin) {
+      if (customPerms) return normalizeResellerAdminPermissions(customPerms);
+      if (Array.isArray(user?.adminPermissions) && user.adminPermissions.length > 0) {
+        return normalizeResellerAdminPermissions(user.adminPermissions);
+      }
+      if (Array.isArray(planAdminTabs) && planAdminTabs.length > 0) {
+        return normalizeResellerAdminPermissions(planAdminTabs);
+      }
+      return [...RESELLER_ADMIN_TAB_IDS];
+    }
     if (customPerms) return customPerms;
     if (Array.isArray(user?.adminPermissions) && user.adminPermissions.length > 0) {
       return normalizeAdminPermissions(user.adminPermissions);
     }
     return null;
-  }, [role, impersonation, customPerms, user?.adminPermissions]);
-
-  const isOfficialAffiliateOwner = isOfficialAffiliateAdminUser(role, user?.email, impersonation);
+  }, [role, impersonation, isResellerSubAdmin, customPerms, user?.adminPermissions, planAdminTabs]);
 
   const canAccessAdmin = useCallback(
     (permId: string): boolean => {
       if (permId === 'affiliates') return isOfficialAffiliateOwner;
+      if (isResellerSubAdmin && PLATFORM_ONLY_ADMIN_TAB_IDS.includes(permId)) return false;
       if (!effectivePerms) return true;
       const set = new Set(effectivePerms);
       if (permId === 'settings') {
@@ -440,7 +488,7 @@ export function useCurrentAdminAccess() {
       }
       return set.has(permId);
     },
-    [effectivePerms, isOfficialAffiliateOwner],
+    [effectivePerms, isOfficialAffiliateOwner, isResellerSubAdmin],
   );
 
   const isPathAllowed = useCallback(

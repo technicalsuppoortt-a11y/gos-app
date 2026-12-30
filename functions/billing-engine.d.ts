@@ -39,9 +39,13 @@ export interface BillingPlan {
   compareAtPrice?: number | null;
   trialDays?: number | null;
   targetAccountType?: 'USER' | 'ADMIN' | 'AFFILIATE' | null;
+  allowedAdminTabs?: string[];
   isFreeJoin?: boolean;
   businessSetupPackage?: boolean;
   subAccountTiers?: Array<{ accounts: number; priceMonthly: number; strikeMonthly: number }>;
+  defaultCommissionMode?: 'inherit' | 'custom';
+  defaultCommissionRate?: number | null;
+  defaultCommissionType?: 'recurring' | 'first_payment';
   affiliateCommissionCopy?: { maxRatePercent: number; type: 'recurring' | 'first_payment' } | null;
 }
 
@@ -49,6 +53,8 @@ export interface PlanSnapshot {
   id: string; kind: PlanKind; name: LocalizedText; billingType: BillingPlan['billingType']; durationDays: number | null;
   price: number; currency: Currency; credits: number; aiCredits?: number; emailCredits?: number; tools: string[]; limits: BillingPlan['limits'];
   channels?: string[];
+  allowedAdminTabs?: string[];
+  targetAccountType?: 'USER' | 'ADMIN' | 'AFFILIATE' | null;
   originalPrice?: number;
   isComplimentary?: boolean;
   businessSetupPackage?: boolean;

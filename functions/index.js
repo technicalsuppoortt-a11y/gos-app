@@ -33,7 +33,7 @@ import { chargeAction, meteredGosRequest } from './gos-metering.js';
 import { copilotAction } from './credit-actions.js';
 import { chargeEmail } from './email-metering.js';
 import { createLiveUsageHandler } from './gos-live-usage.js';
-import { agencyLandingWrites, reconcileAgencyWorkspace } from './agency-workspace.js';
+import { agencyLandingWrites, ensureDefaultAgencySubAccount, reconcileAgencyWorkspace } from './agency-workspace.js';
 import { isAgencyBillingOwner } from './agency-billing.js';
 import { marketingTrackingConfigurationRequest } from './marketing-tracking.js';
 import { productReviewsRequest } from './product-reviews.js';
@@ -447,6 +447,15 @@ export const manageUser = onCall({ cors: true, invoker: 'public' }, async reques
   if (canDelegateAdmins && !['activationLink', 'sendActivationEmail'].includes(operation)) {
     throw new HttpsError('permission-denied', 'Administrator access is required.');
   }
+  if (operation === 'ensureDefaultAgency') {
+    if (request.auth.token?.impersonatedBy) {
+      return { created: false, reason: 'impersonated_session' };
+    }
+    if (user.role !== 'ADMIN') {
+      return { created: false, reason: 'not_admin' };
+    }
+    return ensureDefaultAgencySubAccount(db, auth, user.uid);
+  }
   if (operation === 'create') {
     const agency = accountType === 'agency';
     if (accountType !== undefined && !agency) throw new HttpsError('invalid-argument', 'Unsupported account type.');
@@ -525,6 +534,11 @@ export const manageUser = onCall({ cors: true, invoker: 'public' }, async reques
       batch.create(db.collection('userManagementAudit').doc(), { actorId: user.uid, type: agency ? 'user.agency_created' : 'user.created', userId: account.uid, createdAt: FieldValue.serverTimestamp() });
       await batch.commit();
     } catch (error) { await auth.deleteUser(account.uid); throw error; }
+    if (role === 'ADMIN') {
+      await ensureDefaultAgencySubAccount(db, auth, account.uid).catch(err => {
+        console.warn('ensureDefaultAgencySubAccount after admin create failed:', account.uid, err?.message);
+      });
+    }
     if (agency) return { id: account.uid, status, tenantId, accountType: 'agency' };
     const link = buildActivationLink(await auth.generatePasswordResetLink(account.email), appOrigin.value());
     // Dispatch the real activation email; the account stays provisioned (and the link copyable) if delivery fails.

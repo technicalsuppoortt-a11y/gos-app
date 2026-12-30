@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { agencyLandingWrites } from './agency-workspace.js';
+import { agencyLandingWrites, ensureDefaultAgencySubAccount } from './agency-workspace.js';
 import {
   maskEmailAddress,
   maskPersonName,
@@ -10,7 +10,7 @@ import {
   resolveActiveAffiliateForSignup,
   resolveOfficialAffiliateAdmin,
 } from './affiliate-service.js';
-import { executeBilling, isLive } from './billing-engine.js';
+import { executeBilling, isLive, RESELLER_ADMIN_TAB_IDS, sanitizeResellerAdminTabs } from './billing-engine.js';
 import { assertEmailNotRegistered } from './email-uniqueness.js';
 import {
   ensureOfficialCatalogForAdmin,
@@ -555,12 +555,30 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
     const isFullUserAccess = ALL_USER_PERMISSION_IDS.every(id =>
       cleanUserPerms.includes(id),
     );
+    let planAllowedAdminTabs = null;
+    if (isAdmin && reserved.assignedPlanId) {
+      const assignedPlanSnap = await db.doc(`billingPlans/${reserved.assignedPlanId}`).get().catch(() => null);
+      const assignedPlanData = assignedPlanSnap?.exists ? assignedPlanSnap.data() : null;
+      if (Array.isArray(assignedPlanData?.allowedAdminTabs) && assignedPlanData.allowedAdminTabs.length > 0) {
+        planAllowedAdminTabs = sanitizeResellerAdminTabs(assignedPlanData.allowedAdminTabs);
+      }
+    }
+    const rawAdminPerms =
+      Array.isArray(reserved.adminPermissions) && reserved.adminPermissions.length > 0
+        ? reserved.adminPermissions
+        : planAllowedAdminTabs;
+    const isResellerAdmin = isAdmin && ownerId !== 'platform';
     const cleanAdminPerms = isAdmin
-      ? sanitizeAdminPermissions(reserved.adminPermissions)
+      ? isResellerAdmin
+        ? sanitizeResellerAdminTabs(
+            planAllowedAdminTabs && rawAdminPerms && rawAdminPerms.length >= ALL_ADMIN_PERMISSION_IDS.length - 1
+              ? planAllowedAdminTabs
+              : rawAdminPerms ?? planAllowedAdminTabs,
+          )
+        : sanitizeAdminPermissions(rawAdminPerms)
       : ALL_ADMIN_PERMISSION_IDS;
-    const isFullAdmin = ALL_ADMIN_PERMISSION_IDS.every(id =>
-      cleanAdminPerms.includes(id),
-    );
+    const fullAdminSet = isResellerAdmin ? RESELLER_ADMIN_TAB_IDS : ALL_ADMIN_PERMISSION_IDS;
+    const isFullAdmin = fullAdminSet.every(id => cleanAdminPerms.includes(id));
 
     try {
       await auth.setCustomUserClaims(
@@ -585,6 +603,26 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
       const root = db.doc(`tenants/${tenantId}`);
 
       if (isAffiliate) {
+        let affCommissionRate = null;
+        let affCommissionType = 'inherit';
+        const affPlanId = reserved.assignedPlanId || OFFICIAL_PLAN_IDS['affiliate-partner'];
+        if (affPlanId && !affPlanId.includes('/')) {
+          const affPlanSnap = await db.doc(`billingPlans/${affPlanId}`).get().catch(() => null);
+          const affPlan = affPlanSnap?.exists ? affPlanSnap.data() : null;
+          if (
+            affPlan &&
+            affPlan.defaultCommissionMode === 'custom' &&
+            typeof affPlan.defaultCommissionRate === 'number' &&
+            Number.isFinite(affPlan.defaultCommissionRate) &&
+            affPlan.defaultCommissionRate >= 0 &&
+            affPlan.defaultCommissionRate <= 100
+          ) {
+            affCommissionRate = Math.round(affPlan.defaultCommissionRate * 100) / 100;
+            affCommissionType =
+              affPlan.defaultCommissionType === 'first_payment' ? 'first_payment' : 'recurring';
+          }
+        }
+
         batch.create(userRef, {
           id: uid,
           uid,
@@ -626,8 +664,8 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
           ownerAdminId: ownerId,
           ownerAdminEmail: OFFICIAL_AFFILIATE_ADMIN_EMAIL,
           refCode: '',
-          commissionRate: null,
-          commissionType: 'inherit',
+          commissionRate: affCommissionRate,
+          commissionType: affCommissionType,
           totalClicks: 0,
           totalSignups: 0,
           activePaidAdmins: 0,
@@ -1021,6 +1059,15 @@ export async function registerFromAdminLinkRequest(request, { db, auth }) {
       }
       await rollbackSlot();
       throw error;
+    }
+
+    // Automatically provision the default Agency User sub-account for every ADMIN signup
+    // (SaaS Mode / Agency, Business Setup, and any generic ADMIN registration link).
+    // Costs 0 wallet credits, $0 MRR, and does not consume a registration-link slot.
+    if (isAdmin) {
+      await ensureDefaultAgencySubAccount(db, auth, uid).catch(err => {
+        console.warn('ensureDefaultAgencySubAccount after admin link signup failed:', uid, err?.message);
+      });
     }
 
     // Provision configured registration-link billing & entitlements for USER and official reseller ADMIN accounts

@@ -76,3 +76,54 @@ th.bk-action-cell > * {
   margin-inline: auto;
 }
 
+/* Composite input wrappers handle focus on the outer container, not the inner input */
+.login-input-wrap input:focus,
+.login-input-wrap input:focus-visible,
+.login-input-wrap textarea:focus,
+.login-input-wrap textarea:focus-visible,
+.login-input-wrap select:focus,
+.login-input-wrap select:focus-visible,
+.au-reg-slug-composer input:focus,
+.au-reg-slug-composer input:focus-visible,
+.au-reg-slug-composer select:focus,
+.au-reg-slug-composer select:focus-visible,
+.au-modal-input:focus,
+.au-modal-input:focus-visible,
+.bl-modal .bl-input:focus,
+.bl-modal .bl-input:focus-visible,
+input.reg-input-plain:focus,
+input.reg-input-plain:focus-visible,
+textarea.reg-input-plain:focus,
+textarea.reg-input-plain:focus-visible,
+select.reg-input-plain:focus,
+select.reg-input-plain:focus-visible {
+  outline: none !important;
+}
+
+.login-input-wrap input:focus,
+.login-input-wrap input:focus-visible,
+.login-input-wrap textarea:focus,
+.login-input-wrap textarea:focus-visible,
+.login-input-wrap select:focus,
+.login-input-wrap select:focus-visible,
+.au-reg-slug-composer input:focus,
+.au-reg-slug-composer input:focus-visible,
+.au-reg-slug-composer select:focus,
+.au-reg-slug-composer select:focus-visible,
+input.reg-input-plain:focus,
+input.reg-input-plain:focus-visible,
+textarea.reg-input-plain:focus,
+textarea.reg-input-plain:focus-visible,
+select.reg-input-plain:focus,
+select.reg-input-plain:focus-visible {
+  box-shadow: none !important;
+}
+
+/* Legal footer links spacing */
+.upklick-legal-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 1rem;
+}
+
