@@ -86,6 +86,8 @@ export function PaymentMethodsPanel({
   const save = isAffiliatePayout && affiliateAdapter ? affiliateAdapter.save : source.save;
   const admin = isAffiliatePayout ? true : source.canManage;
   const authUserId = useSelector((state: RootState) => state.auth.user?.id);
+  const agencyAdmin = useSelector(({ auth }: RootState) =>
+    auth.user?.accountType === 'agency' && auth.impersonation?.role === 'ADMIN' ? auth.impersonation.user.id : undefined);
   const userId = isAffiliatePayout ? (affiliateAdapter?.ownerId || authUserId) : authUserId;
   const [draft, setDraft] = useState<PaymentMethod | null>(null);
   const [selected, setSelected] = useState('');
@@ -233,7 +235,7 @@ export function PaymentMethodsPanel({
       </div>
     )}
     {!loading && !admin && <p className="st-note">{t('Contact your administrator to configure payment methods.')}</p>}
-    {admin && userId && <StripeConnectPanel key={(isAffiliatePayout ? 'affiliate:' : source.scope) + userId} scope={isAffiliatePayout ? 'admin' : source.scope} ownerId={userId} partnerPayoutMode={isAffiliatePayout} onManaged={setManaged}/>}
+    {admin && userId && <StripeConnectPanel key={(isAffiliatePayout ? 'affiliate:' : source.scope) + userId + (agencyAdmin ?? '')} scope={isAffiliatePayout ? 'admin' : source.scope} ownerId={userId} agencyAdmin={!isAffiliatePayout && source.scope === 'user' ? agencyAdmin : undefined} partnerPayoutMode={isAffiliatePayout} onManaged={setManaged}/>}
     <section aria-labelledby="pm-active-title" className="pm-section">
       <h3 id="pm-active-title">{t('Active Methods')}</h3>
       <p className="pm-description">{t('Payment methods currently available to your customers at checkout.')}{added.length > 0 && ` · ${enabledCount}/${added.length} ${t('enabled')}`}</p>

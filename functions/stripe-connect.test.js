@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { connectRequest, connectRoute } from './stripe-connect.js';
+import { connectRequest, connectRoute, updateAccount } from './stripe-connect.js';
 import { connectWebhook } from './stripe-connect-webhook.js';
 import { stripeGatewayRequest, fulfillCheckoutSession } from './stripe-gateway.js';
 
@@ -28,6 +28,82 @@ function database(seed = {}) {
   return { docs, doc, runTransaction: fn => fn({ get: ref => ref.get(), set: (ref, ...args) => ref.set(...args) }) };
 }
 const run = (db, action, data = {}, as = actor) => connectRequest({ data: { ...owner, action, ...data } }, { db, actor: as, fetcher: stripe });
+
+const agencyAdmin = { role: 'ADMIN', uid: 'agency', status: 'Active' };
+const parentPath = 'stripeConnectOwners/sandbox_admin_agency';
+function agencies() {
+  const db = database({
+    'users/agency': agencyAdmin,
+    [parentPath]: { active: true, scope: 'admin', ownerId: 'agency', mode: 'sandbox', account: 'acct_parent', charges: true, payouts: true },
+    'stripeConnectAccounts/sandbox_acct_parent': { path: parentPath },
+  });
+  for (let i = 0; i < 10; i++) db.docs['users/sub' + i] = { role: 'USER', accountType: 'agency', billingOwnerId: 'agency', status: 'Active' };
+  const manage = (ownerId, action, extra = {}, fetcher = async () => assert.fail('Unexpected Stripe call')) =>
+    connectRequest({ data: { scope: 'user', ownerId, action, mode: 'sandbox', ...extra } },
+      { db, actor: async () => agencyAdmin, fetcher });
+  return { db, manage, lookup: ownerId => connectRoute(db, { scope: 'user', ownerId }) };
+}
+
+test('ten agencies can share one admin account and detach independently without revoking OAuth', async () => {
+  const { db, manage, lookup } = agencies();
+  for (let i = 0; i < 10; i++) {
+    const id = 'sub' + i;
+    assert.equal((await manage(id, 'status')).adminAvailable, true);
+    assert.equal((await manage(id, 'useAdmin')).link.shared, true);
+    assert.equal((await lookup(id)).account, 'acct_parent');
+    assert.equal((await lookup(id)).ownerId, id);
+  }
+  await manage('sub0', 'detach');
+  assert.equal((await lookup('sub0')).available, false);
+  assert.equal((await lookup('sub1')).available, true);
+  assert.equal(db.docs[parentPath].active, true);
+  await updateAccount(db, 'sandbox', { id: 'acct_parent', charges_enabled: false, payouts_enabled: true });
+  assert.equal((await lookup('sub2')).available, false);
+  await updateAccount(db, 'sandbox', { id: 'acct_parent' }, true);
+  assert.equal((await lookup('sub3')).active, false);
+  Object.assign(db.docs[parentPath], { active: true, charges: true, account: 'acct_replacement' });
+  assert.equal((await lookup('sub1')).available, false);
+  await manage('sub1', 'detach');
+  await manage('sub1', 'useAdmin');
+  assert.equal((await lookup('sub1')).account, 'acct_replacement');
+});
+
+test('only an owning admin can opt in an active agency and routing stops on ownership change', async () => {
+  const { db, manage, lookup } = agencies();
+  db.docs['users/sub1'].billingOwnerId = 'other';
+  db.docs['users/sub2'].status = 'Suspended';
+  delete db.docs['users/sub3'].accountType;
+  for (const id of ['sub1','sub2','sub3','missing']) {
+    for (const action of ['useAdmin','status','start','disconnect']) await assert.rejects(manage(id, action), /owner/);
+  }
+  await assert.rejects(run(db, 'useAdmin'), /owning administrator/);
+  await assert.rejects(manage('sub0', 'useAdmin', { mode: 'live' }), /Refresh/);
+  db.docs[parentPath].charges = false;
+  await assert.rejects(manage('sub0', 'useAdmin'), /Refresh/);
+  db.docs[parentPath].charges = true;
+  await manage('sub0', 'useAdmin');
+  db.docs['users/sub0'].billingOwnerId = 'other';
+  assert.equal((await lookup('sub0')).available, false);
+  assert.equal((await lookup('sub0')).account, '');
+});
+
+test('delegated OAuth binds both admin and agency, without replacing sibling or admin links', async () => {
+  const { db, manage, lookup } = agencies();
+  await manage('sub0', 'useAdmin');
+  const { state } = await manage('sub1', 'start');
+  const args = { state, code: 'demo' };
+  await assert.rejects(manage('sub2', 'finish', args), /invalid/);
+  await assert.rejects(run(db, 'finish', { ...args, ownerId: 'sub1' }, async () => ({ role: 'USER', uid: 'sub1' })), /invalid/);
+  await manage('sub1', 'finish', args, stripe);
+  assert.equal((await lookup('sub1')).account, account.id);
+  assert.equal((await lookup('sub0')).account, 'acct_parent');
+  assert.equal(await lookup('sub2'), null);
+  await assert.rejects(manage('sub1', 'useAdmin'), /Refresh/);
+  await assert.rejects(manage('sub1', 'detach'), /changed/);
+  await manage('sub1', 'disconnect', {}, stripe);
+  assert.equal((await lookup('sub0')).available, true);
+  assert.equal(db.docs[parentPath].active, true);
+});
 async function connect(db) {
   const { state, url } = await run(db, 'start');
   assert.equal(new URL(url).searchParams.get('state'), state);

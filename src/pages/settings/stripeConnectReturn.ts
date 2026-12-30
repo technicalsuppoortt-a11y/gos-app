@@ -1,4 +1,4 @@
-type Attempt = { state: string; scope: 'admin' | 'user'; ownerId: string; back: string };
+type Attempt = { state: string; scope: 'admin' | 'user'; ownerId: string; back: string; agencyAdmin?: string };
 type Result = 'complete' | 'cancelled' | 'expired' | 'failed' | 'session' | 'assigned' | 'unconfirmed' | 'interrupted';
 export type ReturnResult = { status: Result; back: string };
 export const storageKey = 'upklick.stripe.connect';
@@ -6,7 +6,7 @@ export const storageKey = 'upklick.stripe.connect';
 export async function finishStripeReturn(
   page: Pick<Location, 'search' | 'origin' | 'pathname'>,
   storage: Pick<Storage, 'getItem' | 'removeItem'>,
-  currentUser: () => Promise<string | undefined>,
+  currentUser: (attempt: Attempt) => Promise<string | undefined>,
   submit: (attempt: Attempt, code: string) => Promise<{
     enabled: boolean; link?: { active: boolean; account: string; disconnecting?: boolean };
   }>,
@@ -24,8 +24,9 @@ export async function finishStripeReturn(
     if (params.get('error') === 'access_denied') return { status: 'cancelled', back };
     const code = params.get('code');
     if (params.has('error') || !code) return { status: 'failed', back };
-    const uid = await currentUser();
-    if (!uid || uid !== saved.ownerId.replace(/^workspace-/, '')) return { status: 'session', back };
+    const uid = await currentUser(saved);
+    const expected = saved.scope === 'user' && saved.agencyAdmin ? saved.agencyAdmin : saved.ownerId.replace(/^workspace-/, '');
+    if (!uid || uid !== expected) return { status: 'session', back };
     const result = await submit(saved, code);
     const confirmed = result?.enabled && result.link?.active && result.link.account && !result.link.disconnecting;
     return { status: confirmed ? 'complete' : 'unconfirmed', back };
