@@ -43,6 +43,7 @@ import { useSelector } from 'react-redux';
 import type { RootState } from '../../store';
 import { useSubscription, isLive, billing } from '../../backend/billing';
 import { useHiddenTools } from '../../backend/optInTools';
+import { ownDesk } from '../../pages/ai-sales-agent/ownDesk';
 import { isDemoAccount } from '../../backend/demoContext';
 import { isDemoSessionActive } from '../../demo/mode';
 import { showToast } from '../../utils/toast';
@@ -171,6 +172,7 @@ export const UserLayout: React.FC = () => {
   const { data: sub, loading: subLoading, error: subError } = useSubscription(agency ? null : subOwnerId);
   const live = isLive(sub);
   const impersonation = useSelector((s: RootState) => s.auth.impersonation);
+  const ownSalesDesk = useSelector((s: RootState) => ownDesk(s.auth));
   const canAutoInitFreePlan =
     role === 'USER' &&
     !agency &&
@@ -222,7 +224,7 @@ export const UserLayout: React.FC = () => {
   const canAccess = useModuleAccess();
   const hiddenTools = useHiddenTools();
   // Rings on every page, so it follows the same switches and permission as the page itself.
-  const takesCalls = Boolean(tenant?.id && user?.id) && !isLocked && !impersonation && !hiddenTools.includes('ai-sales-agent') && canAccess('ai-sales-agent');
+  const takesCalls = Boolean(tenant?.id && user?.id) && !isLocked && ownSalesDesk && !hiddenTools.includes('ai-sales-agent') && canAccess('ai-sales-agent');
   const [salesCallOpen, setSalesCallOpen] = useState(false);
   const permitted = isLocked
     ? isUserPathAllowedWithoutSubscription(location.pathname)
@@ -433,7 +435,7 @@ export const UserLayout: React.FC = () => {
           <AfterFirstPaint>
             <AgencyLandingSeed />
             <SupportRoutingWatcher />
-            {(takesCalls || salesCallOpen && tenant?.id && user?.id && !impersonation) && <React.Suspense fallback={null}><SalesDeskHost deskId={tenant!.id} uid={user!.id} onDeskPage={location.pathname === '/dashboard/ai-sales-agent'} onRoom={setSalesCallOpen} /></React.Suspense>}
+            {(takesCalls || salesCallOpen && tenant?.id && user?.id && ownSalesDesk) && <React.Suspense fallback={null}><SalesDeskHost deskId={tenant!.id} uid={user!.id} onDeskPage={location.pathname === '/dashboard/ai-sales-agent'} onRoom={setSalesCallOpen} /></React.Suspense>}
           </AfterFirstPaint>
           {permitted ? (
             <UserKeepAliveOutlet

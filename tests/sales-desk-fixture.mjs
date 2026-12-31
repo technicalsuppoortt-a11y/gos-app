@@ -137,7 +137,7 @@ import { BrowserRouter, Routes, Route, Link, useLocation } from 'react-router-do
 import i18n, { i18nReady } from '/src/i18n/i18n.ts'; ${appStyles}
 import { signIn } from '/src/backend/firebase.ts';
 import { AISalesAgentPage } from '/src/pages/ai-sales-agent/AISalesAgentPage.tsx';
-import { SalesDeskHost } from '/src/pages/ai-sales-agent/SalesDeskHost.tsx';
+import { SalesDeskHost } from '/src/pages/ai-sales-agent/SalesDeskHost.tsx'; import { ownDesk } from '/src/pages/ai-sales-agent/ownDesk.ts';
 import { LeadCalls } from '/src/pages/ai-sales-agent/LeadCalls.tsx';
 import { LivePage } from '/src/pages/ai-sales-agent/LivePage.tsx';
 import { AgreementPage } from '/src/pages/ai-sales-agent/AgreementPage.tsx';
@@ -159,9 +159,11 @@ else {
     return canvas.captureStream(15);
   };
   const tenant = { id: '${owner.tenantId}', name: 'Nile' };
-  const store = configureStore({ reducer: (state = { auth: { user: people[who], tenant, role: 'USER', token: 't', impersonation: null }, ui: { language: lang } }) => state });
+  // ?switched=agency or user: an admin switched to this account. ?by: the admin's role. ?half: the switch did not sign in as the account.
+  const switched = search.get('switched'), person = { ...people[who], ...(switched === 'agency' ? { accountType: 'agency' } : {}), ...(search.get('half') ? { id: 'someone-else' } : {}) }, impersonation = switched ? { role: search.get('by') || 'ADMIN', user: { id: 'the-admin', name: 'Admin' } } : null;
+  const store = configureStore({ reducer: (state = { auth: { user: person, tenant, role: 'USER', token: 't', impersonation }, ui: { language: lang } }) => state });
   const Shell = () => { const { pathname } = useLocation(); return h('div', { style: { minHeight: '100vh', background: '#F8F7FC' } }, h('nav', null, h(Link, { to: '/dashboard/crm' }, 'Go to CRM'), ' ', h(Link, { to: '/dashboard/ai-sales-agent' }, 'Go to calls')),
-    h(SalesDeskHost, { deskId: tenant.id, uid: people[who].id, onDeskPage: pathname === '/dashboard/ai-sales-agent', onRoom: open => { window.holding = open; } }),
+    ownDesk(store.getState().auth) && h(SalesDeskHost, { deskId: tenant.id, uid: people[who].id, onDeskPage: pathname === '/dashboard/ai-sales-agent', onRoom: open => { window.holding = open; } }),
     h(Routes, null, h(Route, { path: '/dashboard/ai-sales-agent', element: h(AISalesAgentPage) }), h(Route, { path: '/dashboard/settings/*', element: h(React.Suspense, null, h(Settings)) }), h(Route, { path: '/lead/:id', element: h(LeadCalls, { leadId: location.pathname.slice(6) }) }), h(Route, { path: '*', element: h('h1', null, 'Another page') }))); };
   createRoot(document.getElementById('root')).render(h(Provider, { store }, h(BrowserRouter, null, h(Shell))));
 }
@@ -177,7 +179,7 @@ else {
     export const WorkspaceMediaPickerButton = ({ label, className, onSelectItem, onSelectUrl }) => React.createElement('button', { type: 'button', className, onClick: () => { onSelectItem?.(media); onSelectUrl?.(media.url, media); } }, label);`,
   // The owner may do everything. Anyone else is a team member with the permissions they were made with; the permission itself has its own tests.
   '/src/pages/settings/useModuleAccess.ts': `import { useSelector } from 'react-redux'; const permissions = ${JSON.stringify(Object.fromEntries(Object.values(people).map(row => [row.uid, row.permissions])))};
-    export const useModuleAccess = () => { const id = useSelector(state => state.auth.user.id); return key => id === '${owner.uid}' || permissions[id].includes(key); };
+    export const useModuleAccess = () => { const id = useSelector(state => state.auth.user.id); return key => id === '${owner.uid}' || permissions[id]?.includes(key); };
     export const useWorkspaceAccess = () => { const canAccess = useModuleAccess(); return { canAccess, canWrite: canAccess }; };`,
   '/src/backend/optInTools.ts': 'export const useHiddenTools = () => [];',
   ...modules,

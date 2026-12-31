@@ -20,6 +20,7 @@ import { ResultsTab } from './ResultsTab';
 import { SettingsTab } from './SettingsTab';
 import { StatusButtons, StatusSign } from './StatusButtons';
 import { COMPANY } from './voiceLine';
+import { ownDesk } from './ownDesk';
 import './ai-sales-agent.css';
 import './live.css';
 import './desk.css';
@@ -30,7 +31,7 @@ type Tab = 'desk' | 'pipeline' | 'results' | 'coaching' | 'folder' | 'agent' | '
 export function AISalesAgentPage() {
   const { t } = useCopy();
   const [params, setParams] = useSearchParams();
-  const user = useSelector((state: RootState) => state.auth.user), visiting = useSelector((state: RootState) => Boolean(state.auth.impersonation));
+  const user = useSelector((state: RootState) => state.auth.user), visiting = useSelector((state: RootState) => !ownDesk(state.auth)), agency = user?.accountType === 'agency';
   const { canAccess, canWrite } = useWorkspaceAccess(), canManage = canAccess('settings'), canSeeCustomers = canAccess('crm') || canAccess('contacts');
   const state = useDesk(), mine = me();
   const [joined, setJoined] = useState(false);
@@ -110,7 +111,7 @@ export function AISalesAgentPage() {
       {usage?.stop && <p className="sac-error" role="alert">{usage.stop === 'minutes' ? t('This month\'s minutes are used up, so visitors only see the other ways to reach you. Ask your admin for more.', 'انتهت دقائق هذا الشهر، لذلك يرى الزوار الطرق الأخرى للتواصل فقط. اطلب المزيد من المسؤول.') : t('The Communication Wallet is empty, so visitors only see the other ways to reach you. Top it up in Settings, Billing.', 'محفظة الاتصالات فارغة، لذلك يرى الزوار الطرق الأخرى للتواصل فقط. اشحنها من الإعدادات، الفواتير.')}</p>}
       {tab === 'test' ? <ConnectionTest /> : state.desk && (joined || mine) && (tab !== 'agent' || usage) ? <AiOpen value={withAi}>{
         tab === 'pipeline' ? <PipelineTab desk={state.desk} canMove={canWrite('crm')} /> : tab === 'folder' ? <FolderTab desk={state.desk} /> : tab === 'results' ? <ResultsTab desk={state.desk} /> : tab === 'coaching' ? <CoachingTab desk={state.desk} canManage={canManage} /> : tab === 'agent' ? <AgentTab desk={state.desk} usage={usage} reading={reading} onTests={(tryUsed, tryTimes) => setUsage(now => now && { ...now, ai: { ...now.ai, tryUsed, tryTimes } })} /> : tab === 'settings' ? <SettingsTab desk={state.desk} reps={state.reps} closed={closed} usage={usage} texts={texts} video={video} translator={translator} /> : <DeskTab canManage={canManage} onSettings={part => go('settings', part)} status={mine && taking && <StatusButtons status={mine.status} busy={changing} onChange={status => void change(status)} />} />
-      }</AiOpen> : visiting ? <p className="sdk-info">{t('You are looking at this account as an admin. Calls and settings open only for its own team.', 'أنت تتصفح هذا الحساب كمسؤول. المكالمات والإعدادات تفتح لفريق الحساب فقط.')}</p> : !error && !state.problem && <p className="sdk-loading" role="status"><Loader2 size={22} className="sac-spin" />{t('Loading', 'جارٍ التحميل')}</p>}
+      }</AiOpen> : visiting ? <p className="sdk-info">{agency ? t('The switch to this account is not complete. Go back to your admin account and switch again.', 'لم يكتمل التبديل إلى هذا الحساب. ارجع إلى حساب المسؤول ثم بدّل مرة أخرى.') : t('You are looking at this account as an admin. Calls and settings open only for its own team.', 'أنت تتصفح هذا الحساب كمسؤول. المكالمات والإعدادات تفتح لفريق الحساب فقط.')}</p> : !error && !state.problem && <p className="sdk-loading" role="status"><Loader2 size={22} className="sac-spin" />{t('Loading', 'جارٍ التحميل')}</p>}
     </div>
   );
 }
